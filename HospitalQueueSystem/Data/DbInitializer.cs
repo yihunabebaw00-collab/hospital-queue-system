@@ -360,12 +360,12 @@ public static class DbInitializer
             await db.SaveChangesAsync();
         }
 
-        // Idempotently ensure ALL hospital departments from the public catalog exist
-        // AND every department has at least one assigned active Doctor (works on existing live DBs too!)
-        await EnsureAllDepartmentsAndDoctorsAsync(db);
+        // Idempotently ensure ALL hospital departments from the public catalog exist,
+        // every department has at least one assigned active Doctor, AND every doctor has a login account.
+        await EnsureAllDepartmentsAndDoctorsAsync(db, defaultSeedPassword);
     }
 
-    private static async Task EnsureAllDepartmentsAndDoctorsAsync(ApplicationDbContext db)
+    private static async Task EnsureAllDepartmentsAndDoctorsAsync(ApplicationDbContext db, string defaultSeedPassword)
     {
         var fullCatalog = new (string Code, string NameEn, string NameAm, string DescEn, string DescAm,
             string DocEn, string DocAm, string SpecEn, string SpecAm, string Room)[]
@@ -520,6 +520,51 @@ public static class DbInitializer
                 }
             }
             await db.SaveChangesAsync();
+            existingDoctors.AddRange(addedDoctors);
         }
+
+        // Ensure every doctor has an AppUser login account (idempotent; skips doctors who already have one)
+        var allUsers = await db.AppUsers.ToListAsync();
+        var hasher = new PasswordHasher<AppUser>();
+        var addedUsers = new List<AppUser>();
+        var idx = 11;
+        foreach (var doc in existingDoctors.OrderBy(d => d.Id))
+        {
+            if (allUsers.Any(u => u.DoctorId == doc.Id))
+                continue;
+
+            var firstToken = doc.FullNameEn
+                .Replace("Dr.", "", StringComparison.OrdinalIgnoreCase)
+                .Trim()
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault() ?? $"doctor{doc.Id}";
+
+            var slug = new string(firstToken.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(slug)) slug = $"doctor{doc.Id}";
+
+            var email = $"dr.{slug}@careflow.et";
+            if (allUsers.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)) ||
+                addedUsers.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
+            {
+                email = $"dr.{slug}{doc.Id}@careflow.et";
+            }
+
+            var docUser = new AppUser
+            {
+                FullName = doc.FullNameEn,
+                Email = email,
+                PhoneNumber = $"091100{idx:D4}",
+                Role = UserRole.Doctor,
+                DoctorId = doc.Id,
+                PreferredLanguage = "am",
+                IsActive = true
+            };
+            docUser.PasswordHash = hasher.HashPassword(docUser, defaultSeedPassword);
+            db.AppUsers.Add(docUser);
+            addedUsers.Add(docUser);
+            idx++;
+        }
+        if (addedUsers.Count > 0)
+            await db.SaveChangesAsync();
     }
 }
