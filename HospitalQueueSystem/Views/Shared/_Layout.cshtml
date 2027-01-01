@@ -19,22 +19,29 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0A1F44" />
     <title>@Loc["AppTitle"]</title>
     <link rel="stylesheet" href="~/css/site.css" />
 </head>
 <body>
-    <header class="topbar">
-        <div class="brand-group">
-            <a asp-controller="Home" asp-action="Index" class="brand-logo-slot" title="@headerTitle">
-                <img src="@logoUrl" alt="Hospital Logo" class="brand-logo-img" />
-            </a>
-            <a asp-controller="Home" asp-action="Index" class="brand-marquee-link">
-                <div class="brand-marquee">
-                    <span class="brand-marquee-text">@headerTitle</span>
-                </div>
-            </a>
+    <header class="topbar" id="siteTopbar">
+        <div class="topbar-brand-row">
+            <div class="brand-group">
+                <a asp-controller="Home" asp-action="Index" class="brand-logo-slot" title="@headerTitle">
+                    <img src="@logoUrl" alt="Hospital Logo" class="brand-logo-img" />
+                </a>
+                <a asp-controller="Home" asp-action="Index" class="brand-marquee-link">
+                    <div class="brand-marquee">
+                        <span class="brand-marquee-text">@headerTitle</span>
+                    </div>
+                </a>
+            </div>
+            <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle navigation" aria-expanded="false" aria-controls="mobileNavDrawer">
+                <span class="mobile-menu-icon" id="mobileMenuIcon">☰</span>
+            </button>
         </div>
 
+        <div class="topbar-collapse" id="mobileNavDrawer">
         <nav class="nav-links">
             <a class="@(currentController == "Home" && currentAction == "Index" ? "active" : "")"
                asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
@@ -132,6 +139,7 @@
                     </form>
                 </div>
             </div>
+        </div>
         </div>
     </header>
 
@@ -287,6 +295,33 @@
         document.addEventListener("click", () => {
             document.querySelectorAll(".nav-dropdown.open").forEach(d => d.classList.remove("open"));
         });
+
+        // Mobile hamburger menu toggle
+        const mobileBtn = document.getElementById("mobileMenuBtn");
+        const mobileDrawer = document.getElementById("mobileNavDrawer");
+        const mobileIcon = document.getElementById("mobileMenuIcon");
+        if (mobileBtn && mobileDrawer) {
+            mobileBtn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                const isOpen = mobileDrawer.classList.toggle("open");
+                mobileBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+                if (mobileIcon) mobileIcon.textContent = isOpen ? "✕" : "☰";
+            });
+            mobileDrawer.querySelectorAll("a").forEach(link => {
+                link.addEventListener("click", () => {
+                    mobileDrawer.classList.remove("open");
+                    mobileBtn.setAttribute("aria-expanded", "false");
+                    if (mobileIcon) mobileIcon.textContent = "☰";
+                });
+            });
+            document.addEventListener("click", function (e) {
+                if (!mobileDrawer.contains(e.target) && !mobileBtn.contains(e.target)) {
+                    mobileDrawer.classList.remove("open");
+                    mobileBtn.setAttribute("aria-expanded", "false");
+                    if (mobileIcon) mobileIcon.textContent = "☰";
+                }
+            });
+        }
     </script>
 
     @await RenderSectionAsync("Scripts", required: false)
