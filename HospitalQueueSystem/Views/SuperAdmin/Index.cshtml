@@ -1,0 +1,922 @@
+@model SuperAdminViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var forcedPanel = !string.IsNullOrWhiteSpace(Model.DoctorSearch)
+        ? "sa-doctors"
+        : !string.IsNullOrWhiteSpace(Model.AuditFilter)
+            ? "sa-audit"
+            : "";
+    var blockedCount = Model.AllUsers.Count(u => u.IsBlocked);
+    var pendingReferrals = Model.Referrals.Count(r => r.Status == ReferralStatus.Pending);
+}
+
+<section class="hero hero-super">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <div>
+            <h1>@Loc["SuperAdminTitle"]</h1>
+            <p>@Loc["SuperAdminSubtitle"]</p>
+        </div>
+        <form asp-action="ToggleMaintenanceMode" method="post">
+            <button type="submit" class="btn @(Model.Settings.MaintenanceMode ? "btn-danger" : "btn-warning")">
+                @(Model.Settings.MaintenanceMode ? Loc["DisableMaintenanceBtn"] : Loc["EnableMaintenanceBtn"])
+            </button>
+        </form>
+    </div>
+</section>
+
+<div class="admin-workspace theme-super" data-ws-key="super-admin" data-default-panel="sa-doctors" data-force-panel="@forcedPanel">
+    <!-- Mobile Sidebar Toggle -->
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @Loc["SuperAdminTitle"]</span>
+        <span>▾</span>
+    </button>
+
+    <!-- LEFT SIDEBAR: DROPDOWN LINKS -->
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "የቁጥጥር ዝርዝር" : "Navigation")</span>
+            <h2>@Loc["SuperAdminTitle"]</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <!-- Dropdown Group 1: Requested 6 core oversight & media links -->
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">🛡️ @(isAm ? "አስተዳደር እና የደህንነት ቁጥጥር" : "Oversight, Security & Media")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sa-doctors">
+                        <span class="admin-nav-link-label">🩺 @(isAm ? "የሐኪሞች ዝርዝር" : "Doctors List")</span>
+                        <span class="admin-count-pill">@Model.Doctors.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-referrals">
+                        <span class="admin-nav-link-label">🔁 @(isAm ? "የሪፈራል ክትትል" : "Referral Tracking")</span>
+                        <span class="admin-count-pill @(pendingReferrals > 0 ? "warn" : "")">@Model.Referrals.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-backups">
+                        <span class="admin-nav-link-label">💾 @(isAm ? "የዳታቤዝ ምትኬዎች" : "Database Backups")</span>
+                        <span class="admin-count-pill">@Model.Backups.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-suspicious">
+                        <span class="admin-nav-link-label">🚫 @(isAm ? "አጠራጣሪ ተጠቃሚዎችን" : "Suspicious Users")</span>
+                        <span class="admin-count-pill @(blockedCount > 0 ? "danger" : "")">@Model.AllUsers.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-permissions">
+                        <span class="admin-nav-link-label">🔑 @(isAm ? "የሚና ፈቃዶችን መድብ" : "Assign Role Permissions")</span>
+                        <span class="admin-count-pill">@Model.RolePermissions.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-slides">
+                        <span class="admin-nav-link-label">🖼️ @(isAm ? "የመነሻ ገጽ ተከታታይ ምስሎች" : "Home Page Slideshow")</span>
+                        <span class="admin-count-pill">@Model.Slides.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown Group 2: System Governance & Configuration -->
+            <div class="admin-nav-group">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="false">
+                    <span class="admin-nav-group-title">⚙️ @(isAm ? "ስርዓት እና ቅንብሮች" : "System & Configuration")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sa-health">
+                        <span class="admin-nav-link-label">💚 @Loc["MonitorSystemHealthTitle"]</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-create-admin">
+                        <span class="admin-nav-link-label">👤 @Loc["CreateAdminAccountTitle"]</span>
+                        <span class="admin-count-pill">@Model.AdminUsers.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-settings">
+                        <span class="admin-nav-link-label">🛠️ @Loc["UpdateSystemSettingsTitle"]</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown Group 3: Audit & Reports -->
+            <div class="admin-nav-group">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="false">
+                    <span class="admin-nav-group-title">📋 @(isAm ? "ኦዲት እና ሪፖርቶች" : "Audit & Reports")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sa-audit">
+                        <span class="admin-nav-link-label">🧾 @Loc["ViewAuditLogsTitle"]</span>
+                        <span class="admin-count-pill">@Model.AuditLogs.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sa-reports">
+                        <span class="admin-nav-link-label">📊 @Loc["ReceivedReportsTitle"]</span>
+                        <span class="admin-count-pill">@Model.ReceivedReports.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+
+        <div class="admin-sidebar-footer">
+            <button type="button" data-ws-expand-all>▾ @(isAm ? "ሁሉንም ክፈት" : "Expand")</button>
+            <button type="button" data-ws-collapse-all>▴ @(isAm ? "ሁሉንም ዝጋ" : "Collapse")</button>
+        </div>
+    </aside>
+
+    <!-- RIGHT MAIN WORKSPACE -->
+    <div class="admin-main">
+        <!-- Quick KPI Summary Strip -->
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="sa-doctors">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🩺</span></div>
+                <div class="admin-kpi-value">@Model.Doctors.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "የሐኪሞች ዝርዝር" : "Doctors List")</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sa-referrals">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🔁</span></div>
+                <div class="admin-kpi-value">@Model.Referrals.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "የሪፈራል ክትትል" : "Referrals")</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sa-backups">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">💾</span></div>
+                <div class="admin-kpi-value">@Model.Backups.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "የዳታቤዝ ምትኬዎች" : "DB Backups")</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sa-suspicious">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🚫</span></div>
+                <div class="admin-kpi-value">@blockedCount</div>
+                <div class="admin-kpi-label">@(isAm ? "የታገዱ ተጠቃሚዎች" : "Blocked Users")</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sa-permissions">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🔑</span></div>
+                <div class="admin-kpi-value">@Model.RolePermissions.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "የሚና ፈቃዶች" : "Permissions")</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sa-slides">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🖼️</span></div>
+                <div class="admin-kpi-value">@Model.Slides.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "ተከታታይ ምስሎች" : "Home Slides")</div>
+            </button>
+        </div>
+
+        <!-- PANEL 1: የሐኪሞች ዝርዝር (Doctors Directory - Read-Only Table) -->
+        <section class="admin-panel" data-panel="sa-doctors">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🩺</span>
+                    <div>
+                        <h2>@(isAm ? "የሐኪሞች ዝርዝር (ንባብ ብቻ)" : Loc["DoctorsReadOnlyTitle"])</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የሁሉንም ሐኪሞች ክፍል፣ ስፔሻሊቲ እና የዝግጁነት ሁኔታ በሰንጠረዥ ይመልከቱ።" : "View all hospital doctors, specialties, rooms, and availability status.")</p>
+                    </div>
+                </div>
+                <div class="admin-panel-actions">
+                    <span class="badge badge-normal" data-filter-count="sa-doctors-table">@Model.Doctors.Count / @Model.Doctors.Count</span>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <div class="admin-toolbar-group">
+                        <input type="text" class="admin-search-input" data-table-filter="sa-doctors-table" placeholder="@(isAm ? "በሰንጠረዥ ውስጥ ፈጣን ፍለጋ..." : "Quick filter table...")" />
+                    </div>
+                    <form asp-action="Index" method="get" class="admin-toolbar-group">
+                        <input name="doctorSearch" value="@Model.DoctorSearch" class="admin-search-input" placeholder="@Loc["SearchDoctorsPlaceholder"]" />
+                        <button type="submit" class="btn btn-accent btn-sm">@Loc["Search"]</button>
+                    </form>
+                </div>
+
+                @if (Model.Doctors.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="sa-doctors-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@(isAm ? "ስፔሻሊቲ" : "Specialty")</th>
+                                    <th>@Loc["Department"]</th>
+                                    <th>@Loc["Room"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var di = 1; }
+                                @foreach (var doc in Model.Doctors)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(di++)</td>
+                                        <td><strong>@doc.GetName(isAm)</strong></td>
+                                        <td>@doc.GetSpecialty(isAm)</td>
+                                        <td>@doc.Department?.GetName(isAm)</td>
+                                        <td><span class="badge badge-normal">@doc.RoomNumber</span></td>
+                                        <td>
+                                            @if (!doc.IsActive)
+                                            {
+                                                <span class="badge badge-cancelled">@Loc["Deactivated"]</span>
+                                            }
+                                            else if (doc.IsOnLeave)
+                                            {
+                                                <span class="badge badge-called">@Loc["OnLeave"]</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge badge-serving">@Loc["Available"]</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 2: የሪፈራል ክትትል (Referral Tracking Table) -->
+        <section class="admin-panel" data-panel="sa-referrals">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔁</span>
+                    <div>
+                        <h2>@(isAm ? "የሪፈራል ክትትል (ንባብ ብቻ)" : Loc["ReferralTrackingTitle"])</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የታካሚ ሪፈራሎችን ዝርዝር እና የማጽደቅ ሁኔታ በሰንጠረዥ ይከታተሉ።" : "Monitor all patient referrals and review outcomes.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sa-referrals-table">@Model.Referrals.Count / @Model.Referrals.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Referrals.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-toolbar">
+                        <input type="text" class="admin-search-input" data-table-filter="sa-referrals-table" placeholder="@(isAm ? "መለያ፣ ታካሚ ወይም ሐኪም ፈልግ..." : "Filter by code, patient, doctor...")" />
+                    </div>
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="sa-referrals-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["Patient"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["ReferralTypeLabel"]</th>
+                                    <th>@Loc["ReferralTargetFacility"]</th>
+                                    <th>@Loc["Reason"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ri = 1; }
+                                @foreach (var r in Model.Referrals)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ri++)</td>
+                                        <td><strong>@r.ReferenceCode</strong></td>
+                                        <td>@r.Patient?.FullName</td>
+                                        <td>@r.FromDoctor?.GetName(isAm)</td>
+                                        <td>@Loc.ReferralTypeText(r.ReferralType)</td>
+                                        <td>@(r.ToDoctor?.GetName(isAm) ?? r.TargetFacilityOrSpecialty)</td>
+                                        <td>@r.Reason</td>
+                                        <td>
+                                            <span class="badge @(r.Status == ReferralStatus.Approved ? "badge-serving" : r.Status == ReferralStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                                @Loc.ReferralStatusText(r.Status)
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 3: የዳታቤዝ ምትኬዎች (Database Backups) -->
+        <section class="admin-panel" data-panel="sa-backups">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">💾</span>
+                    <div>
+                        <h2>@(isAm ? "የዳታቤዝ ምትኬዎች" : Loc["DatabaseBackupTitle"])</h2>
+                        <p class="admin-panel-sub">@(isAm ? "አዲስ የዳታቤዝ ምትኬ ይፍጠሩ እና የተቀመጡ ምትኬዎችን ያውርዱ።" : "Create SQLite backups and download stored snapshot files.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal">@Model.Backups.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="RequestDatabaseBackup" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>➕ @Loc["RequestBackupBtn"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@(isAm ? "የምትኬ ማስታወሻ" : "Backup Notes")</th>
+                                <td><input name="notes" class="form-control" placeholder="@Loc["BackupNotesPlaceholder"]" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">💾 @Loc["RequestBackupBtn"]</button>
+                    </div>
+                </form>
+
+                <div class="admin-section-divider">📂 @(isAm ? "የተቀመጡ ምትኬዎች ዝርዝር" : "Saved Backup Files")</div>
+                @if (Model.Backups.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["BackupName"]</th>
+                                    <th>@Loc["Size"]</th>
+                                    <th>@(isAm ? "ማስታወሻ" : "Notes")</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@Loc["Time"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var bi = 1; }
+                                @foreach (var b in Model.Backups)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(bi++)</td>
+                                        <td><strong>@b.BackupName</strong></td>
+                                        <td>@Math.Round(b.FileSizeBytes / 1024.0, 1) KB</td>
+                                        <td>@(string.IsNullOrWhiteSpace(b.Notes) ? "-" : b.Notes)</td>
+                                        <td><span class="badge badge-serving">@b.Status</span></td>
+                                        <td>@b.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            <a asp-action="DownloadBackup" asp-route-id="@b.Id" class="btn btn-accent btn-sm">⬇ @Loc["Download"]</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 4: አጠራጣሪ ተጠቃሚዎችን (Block / Unblock Suspicious Users) -->
+        <section class="admin-panel" data-panel="sa-suspicious">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🚫</span>
+                    <div>
+                        <h2>@(isAm ? "አጠራጣሪ ተጠቃሚዎችን አግድ / ፍቀድ" : Loc["BlockSuspiciousUserTitle"])</h2>
+                        <p class="admin-panel-sub">@(isAm ? "አጠራጣሪ እንቅስቃሴ ያላቸውን ተጠቃሚዎች በፍጥነት ያግዱ ወይም እገዳቸውን ያንሱ።" : "Review user accounts and block or unblock suspicious accounts.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sa-users-table">@Model.AllUsers.Count / @Model.AllUsers.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sa-users-table" placeholder="@(isAm ? "ስም፣ ኢሜይል ወይም ሚና ፈልግ..." : "Filter by name, email, role...")" />
+                    <div class="admin-toolbar-group">
+                        <span class="badge badge-serving">@Loc["ActiveLabel"]: @Model.AllUsers.Count(u => !u.IsBlocked)</span>
+                        <span class="badge badge-cancelled">@Loc["Blocked"]: @blockedCount</span>
+                    </div>
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sa-users-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["FullName"]</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["Status"]</th>
+                                <th>@Loc["Reason"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var ui = 1; }
+                            @foreach (var u in Model.AllUsers)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(ui++)</td>
+                                    <td><strong>@u.FullName</strong></td>
+                                    <td>@u.Email</td>
+                                    <td><span class="badge badge-normal">@u.Role</span></td>
+                                    <td>
+                                        @if (u.IsBlocked)
+                                        {
+                                            <span class="badge badge-cancelled">@Loc["Blocked"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-serving">@Loc["ActiveLabel"]</span>
+                                        }
+                                    </td>
+                                    <td>@(string.IsNullOrWhiteSpace(u.BlockedReason) ? "-" : u.BlockedReason)</td>
+                                    <td>
+                                        <form asp-action="BlockSuspiciousUser" method="post" class="admin-inline-actions">
+                                            <input type="hidden" name="userId" value="@u.Id" />
+                                            @if (!u.IsBlocked)
+                                            {
+                                                <input type="text" name="reason" class="form-control" style="max-width:170px; padding:0.28rem 0.5rem; font-size:0.82rem;" placeholder="@Loc["BlockReasonPlaceholder"]" />
+                                            }
+                                            <button type="submit" class="btn @(u.IsBlocked ? "btn-success" : "btn-danger") btn-sm">
+                                                @(u.IsBlocked ? Loc["UnblockBtn"] : Loc["BlockBtn"])
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 5: የሚና ፈቃዶችን መድብ (Assign Role Permissions) -->
+        <section class="admin-panel" data-panel="sa-permissions">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔑</span>
+                    <div>
+                        <h2>@(isAm ? "የሚና ፈቃዶችን መድብ" : Loc["AssignRolePermissionsTitle"])</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ለእያንዳንዱ ሚና ፈቃዶችን በሰንጠረዥ ይመድቡ፣ ይፍቀዱ ወይም ያንሱ።" : "Assign, grant, or revoke fine-grained permissions per role.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sa-perms-table">@Model.RolePermissions.Count / @Model.RolePermissions.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="AssignRolePermissions" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>➕ @Loc["AddPermissionBtn"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["RoleLabel"]</th>
+                                <td>
+                                    <select name="role" class="form-control">
+                                        @foreach (UserRole r in Enum.GetValues(typeof(UserRole)))
+                                        {
+                                            <option value="@((int)r)">@r</option>
+                                        }
+                                    </select>
+                                </td>
+                                <th>@Loc["PermissionKey"]</th>
+                                <td><input name="permissionKey" class="form-control" placeholder="e.g. ExportSensitiveAudit" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["DescriptionEn"]</th>
+                                <td><input name="descriptionEn" class="form-control" /></td>
+                                <th>@Loc["DescriptionAm"]</th>
+                                <td><input name="descriptionAm" class="form-control" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <input type="hidden" name="isGranted" value="true" />
+                        <button type="submit" class="btn btn-accent">🔑 @Loc["AddPermissionBtn"]</button>
+                    </div>
+                </form>
+
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sa-perms-table" placeholder="@(isAm ? "ሚና ወይም ፈቃድ ፈልግ..." : "Filter by role or permission key...")" />
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sa-perms-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["PermissionKey"]</th>
+                                <th>@Loc["Description"]</th>
+                                <th>@Loc["Status"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var pi = 1; }
+                            @foreach (var perm in Model.RolePermissions)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(pi++)</td>
+                                    <td><span class="badge badge-normal">@perm.Role</span></td>
+                                    <td><strong>@perm.PermissionKey</strong></td>
+                                    <td>@perm.GetDescription(isAm)</td>
+                                    <td>
+                                        <span class="badge @(perm.IsGranted ? "badge-serving" : "badge-cancelled")">
+                                            @(perm.IsGranted ? Loc["Granted"] : Loc["Revoked"])
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <form asp-action="AssignRolePermissions" method="post" style="display:inline;">
+                                            <input type="hidden" name="permissionId" value="@perm.Id" />
+                                            <input type="hidden" name="isGranted" value="@((!perm.IsGranted).ToString().ToLower())" />
+                                            <button type="submit" class="btn btn-outline btn-sm">
+                                                @(perm.IsGranted ? Loc["Revoke"] : Loc["Grant"])
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 6: የመነሻ ገጽ ተከታታይ ምስሎች (Home Slideshow Table) -->
+        <section class="admin-panel" data-panel="sa-slides">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🖼️</span>
+                    <div>
+                        <h2>@(isAm ? "የመነሻ ገጽ ተከታታይ ምስሎች" : Loc["HomeSlidesTitle"])</h2>
+                        <p class="admin-panel-sub">@Loc["HomeSlidesHint"]</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal">@Model.Slides.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="UploadHomeSlides" method="post" enctype="multipart/form-data" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>📤 @Loc["UploadSlidesBtn"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["SlideFilesLabel"]</th>
+                                <td colspan="3">
+                                    <input name="slideFiles" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="form-control" multiple required />
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["SlideCaptionEnLabel"]</th>
+                                <td><input name="captionEn" class="form-control" maxlength="200" /></td>
+                                <th>@Loc["SlideCaptionAmLabel"]</th>
+                                <td><input name="captionAm" class="form-control" maxlength="200" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">📤 @Loc["UploadSlidesBtn"]</button>
+                    </div>
+                </form>
+
+                <div class="admin-section-divider">🖼️ @(isAm ? "የተሰቀሉ ምስሎች ሰንጠረዥ" : "Uploaded Slides Table")</div>
+                @if (Model.Slides.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoSlidesYet"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@(isAm ? "ቅድመ-እይታ" : "Preview")</th>
+                                    <th>@(isAm ? "መግለጫ (EN / AM)" : "Caption (EN / AM)")</th>
+                                    <th>@(isAm ? "ቅደም ተከተል" : "Order")</th>
+                                    <th>@(isAm ? "የሰቀለው" : "Uploaded By")</th>
+                                    <th>@Loc["Time"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var si = 1; }
+                                @foreach (var slide in Model.Slides)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(si++)</td>
+                                        <td><img src="@slide.ImagePath" alt="slide" class="admin-slide-thumb" /></td>
+                                        <td>
+                                            <div><strong>@(string.IsNullOrWhiteSpace(slide.CaptionEn) ? "-" : slide.CaptionEn)</strong></div>
+                                            <div class="admin-cell-sub">@(string.IsNullOrWhiteSpace(slide.CaptionAm) ? "-" : slide.CaptionAm)</div>
+                                        </td>
+                                        <td><span class="badge badge-normal">@slide.SortOrder</span></td>
+                                        <td>@slide.UploadedBy</td>
+                                        <td>@slide.UploadedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            <form asp-action="DeleteHomeSlide" method="post" style="display:inline;">
+                                                <input type="hidden" name="id" value="@slide.Id" />
+                                                <button type="submit" class="btn btn-danger btn-sm">🗑 @Loc["DeleteLabel"]</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 7: System Health Monitor -->
+        <section class="admin-panel" data-panel="sa-health">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">💚</span>
+                    <div>
+                        <h2>@Loc["MonitorSystemHealthTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የዳታቤዝ፣ የሚሞሪ እና የጀርባ ሰራተኞች የቀጥታ ሁኔታ።" : "Live database, memory, queue, and background worker metrics.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-table-wrap">
+                    <table class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th>@Loc["Metric"]</th>
+                                <th>@Loc["Value"]</th>
+                                <th>@Loc["Metric"]</th>
+                                <th>@Loc["Value"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>@Loc["DatabaseStatus"]</strong></td>
+                                <td><span class="badge @(Model.Health.DatabaseConnected ? "badge-serving" : "badge-cancelled")">@(Model.Health.DatabaseConnected ? Loc["Healthy"] : Loc["Offline"])</span></td>
+                                <td><strong>@Loc["DatabaseSize"]</strong></td>
+                                <td>@Math.Round(Model.Health.DatabaseSizeBytes / 1024.0, 1) KB</td>
+                            </tr>
+                            <tr>
+                                <td><strong>@Loc["MemoryUsage"]</strong></td>
+                                <td>@Model.Health.MemoryUsedMb MB</td>
+                                <td><strong>@Loc["SystemUptime"]</strong></td>
+                                <td>@($"{(int)Model.Health.Uptime.TotalHours:D2}h {Model.Health.Uptime.Minutes:D2}m {Model.Health.Uptime.Seconds:D2}s")</td>
+                            </tr>
+                            <tr>
+                                <td><strong>@Loc["TotalUsers"]</strong></td>
+                                <td>@Model.Health.TotalUsers (@Loc["Blocked"]: @Model.Health.BlockedUsers)</td>
+                                <td><strong>@Loc["ActiveQueue"]</strong></td>
+                                <td>@Model.Health.ActiveQueueCount</td>
+                            </tr>
+                            <tr>
+                                <td><strong>@Loc["TimeoutWorker"]</strong></td>
+                                <td>@(Model.Health.TimeoutWorkerLastBeat?.ToLocalTime().ToString("HH:mm:ss") ?? "-")</td>
+                                <td><strong>@Loc["ReminderWorker"]</strong></td>
+                                <td>@(Model.Health.ReminderWorkerLastBeat?.ToLocalTime().ToString("HH:mm:ss") ?? "-")</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 8: Create Admin Account -->
+        <section class="admin-panel" data-panel="sa-create-admin">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">👤</span>
+                    <div>
+                        <h2>@Loc["CreateAdminAccountTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "አዲስ የአስተዳዳሪ መለያ ይፍጠሩ እና ያሉትን አስተዳዳሪዎች በሰንጠረዥ ይመልከቱ።" : "Provision administrator accounts and review existing admins.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="CreateAdminAccount" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>➕ @Loc["CreateAdminBtn"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["FullName"]</th>
+                                <td><input name="FullName" class="form-control" required /></td>
+                                <th>@Loc["EmailLabel"]</th>
+                                <td><input name="Email" type="email" class="form-control" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <td><input name="PhoneNumber" class="form-control" required /></td>
+                                <th>@Loc["PasswordLabel"]</th>
+                                <td><input name="Password" type="password" class="form-control" minlength="6" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["RoleLabel"]</th>
+                                <td colspan="3">
+                                    <select name="Role" class="form-control">
+                                        <option value="@((int)UserRole.OperationsAdmin)">OperationsAdmin</option>
+                                        <option value="@((int)UserRole.SupportAdmin)">SupportAdmin</option>
+                                        <option value="@((int)UserRole.SuperAdmin)">SuperAdmin</option>
+                                    </select>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">@Loc["CreateAdminBtn"]</button>
+                    </div>
+                </form>
+
+                <div class="admin-section-divider">👥 @(isAm ? "ያሉ አስተዳዳሪ መለያዎች" : "Existing Admin Accounts")</div>
+                <div class="admin-table-wrap">
+                    <table class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["FullName"]</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["Status"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var ai = 1; }
+                            @foreach (var adm in Model.AdminUsers)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(ai++)</td>
+                                    <td><strong>@adm.FullName</strong></td>
+                                    <td>@adm.Email</td>
+                                    <td>@adm.PhoneNumber</td>
+                                    <td><span class="badge badge-normal">@adm.Role</span></td>
+                                    <td><span class="badge @(adm.IsBlocked ? "badge-cancelled" : "badge-serving")">@(adm.IsBlocked ? Loc["Blocked"] : Loc["ActiveLabel"])</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 9: Update System Settings -->
+        <section class="admin-panel" data-panel="sa-settings">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🛠️</span>
+                    <div>
+                        <h2>@Loc["UpdateSystemSettingsTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የሆስፒታል ስም፣ የወረፋ ገደቦች፣ ክፍያ እና ሎጎ ቅንብሮችን ያዘምኑ።" : "Configure hospital identity, queue limits, fees, and branding assets.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="UpdateSystemSettings" method="post" enctype="multipart/form-data" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>⚙️ @Loc["UpdateSystemSettingsTitle"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["NameEn"]</th>
+                                <td><input name="HospitalNameEn" value="@Model.Settings.HospitalNameEn" class="form-control" required /></td>
+                                <th>@Loc["NameAm"]</th>
+                                <td><input name="HospitalNameAm" value="@Model.Settings.HospitalNameAm" class="form-control" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["MaxQueuePerDoctor"]</th>
+                                <td><input name="MaxQueuePerDoctor" type="number" value="@Model.Settings.MaxQueuePerDoctor" class="form-control" min="5" max="200" /></td>
+                                <th>@Loc["NoShowTimeoutLabel"]</th>
+                                <td><input name="NoShowTimeoutMinutes" type="number" value="@Model.Settings.NoShowTimeoutMinutes" class="form-control" min="2" max="120" /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["ReminderLeadLabel"]</th>
+                                <td><input name="ReminderLeadMinutes" type="number" value="@Model.Settings.ReminderLeadMinutes" class="form-control" min="5" max="240" /></td>
+                                <th>@Loc["SlotDurationLabel"]</th>
+                                <td><input name="DefaultSlotDurationMinutes" type="number" value="@Model.Settings.DefaultSlotDurationMinutes" class="form-control" min="10" max="120" /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["ConsultationFeeLabel"]</th>
+                                <td><input name="DefaultConsultationFee" type="number" step="0.01" min="1" value="@Model.Settings.DefaultConsultationFee" class="form-control" /></td>
+                                <th>@Loc["WalkInsAllowed"]</th>
+                                <td>
+                                    <select name="AllowWalkIns" class="form-control">
+                                        <option value="true" selected="@Model.Settings.AllowWalkIns">@Loc["YesLabel"]</option>
+                                        <option value="false" selected="@(!Model.Settings.AllowWalkIns)">@Loc["NoLabel"]</option>
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["HospitalLogoUploadLabel"]</th>
+                                <td><input name="logoFile" type="file" accept=".png,.jpg,.jpeg,.svg,.webp" class="form-control" /></td>
+                                <th>@Loc["ShowcaseImageUploadLabel"]</th>
+                                <td><input name="showcaseFile" type="file" accept=".png,.jpg,.jpeg,.svg,.webp" class="form-control" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">💾 @Loc["SaveSettingsBtn"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 10: View Audit Logs -->
+        <section class="admin-panel" data-panel="sa-audit">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🧾</span>
+                    <div>
+                        <h2>@Loc["ViewAuditLogsTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የስርዓት ክስተቶችን እና የኦዲት መዝገቦችን በሰንጠረዥ ይፈልጉ።" : "Search and inspect event-driven system audit logs.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sa-audit-table">@Model.AuditLogs.Count / @Model.AuditLogs.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sa-audit-table" placeholder="@(isAm ? "በሰንጠረዥ ውስጥ ፈልግ..." : "Quick filter logs...")" />
+                    <form asp-action="ViewAuditLogs" method="get" class="admin-toolbar-group">
+                        <input name="auditFilter" value="@Model.AuditFilter" class="admin-search-input" placeholder="@Loc["SearchAuditPlaceholder"]" />
+                        <button type="submit" class="btn btn-accent btn-sm">@Loc["Search"]</button>
+                    </form>
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sa-audit-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["EventType"]</th>
+                                <th>@Loc["Description"]</th>
+                                <th>@Loc["TriggeredBy"]</th>
+                                <th>@Loc["Time"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var li = 1; }
+                            @foreach (var ev in Model.AuditLogs)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(li++)</td>
+                                    <td><span class="badge badge-normal">@ev.EventType</span></td>
+                                    <td>@ev.GetDescription(isAm)</td>
+                                    <td>@ev.TriggeredBy</td>
+                                    <td>@ev.OccurredAt.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 11: Received Reports (Audit) -->
+        <section class="admin-panel" data-panel="sa-reports">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📊</span>
+                    <div>
+                        <h2>@Loc["ReceivedReportsTitle"] (Audit)</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ለሱፐር አድሚን የተላኩ የኦዲት ሪፖርቶች ዝርዝር።" : "Download audit report copies delivered to Super Admin.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal">@Model.ReceivedReports.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.ReceivedReports.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["ReportTitle"]</th>
+                                    <th>@Loc["SummaryLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var repi = 1; }
+                                @foreach (var rep in Model.ReceivedReports)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(repi++)</td>
+                                        <td><strong>@rep.GetTitle(isAm)</strong></td>
+                                        <td>@rep.SummaryText</td>
+                                        <td>@rep.DeliveredAt.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                        <td>
+                                            <a asp-action="DownloadReceivedReport" asp-route-deliveryId="@rep.Id" class="btn btn-success btn-sm">⬇ @Loc["Download"]</a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-workspace.js"></script>
+}

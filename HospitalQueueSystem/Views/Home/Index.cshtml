@@ -1,0 +1,217 @@
+@model HomeViewModel
+@using System.Security.Claims
+@using HospitalQueueSystem.Services
+@{
+    var isAm = Loc.IsAmharic;
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var roleStr = User.FindFirstValue(ClaimTypes.Role);
+    string? dashboardUrl = null;
+    if (isAuthenticated && Enum.TryParse<UserRole>(roleStr, out var parsedRole))
+    {
+        int.TryParse(User.FindFirstValue("DoctorId"), out var docId);
+        dashboardUrl = AuthService.GetDashboardUrlForRole(parsedRole, docId > 0 ? docId : null);
+    }
+    var showcaseUrl = !string.IsNullOrWhiteSpace(Model.Settings.ShowcaseImagePath)
+        ? Model.Settings.ShowcaseImagePath
+        : Url.Content("~/images/hospital-campus.svg");
+}
+
+<!-- Hero Section -->
+<section class="hero">
+    <div class="hero-content">
+        <div class="hero-text">
+            <span class="badge badge-waiting" style="margin-bottom: 0.6rem;">
+                @(isAm ? "ጤናዎ ለእኛ አስፈላጊ ነው" : "Your Health Matters to Us")
+            </span>
+            <h1>@(isAm ? "በምስራቅ አፍሪካ የጤና አጠባበቅን የወደፊት ሁኔታ መምራት" : "Leading the Future of Healthcare in East Africa")</h1>
+            <p>
+                @(isAm
+                    ? "በዓለም አቀፍ ደረጃ የታካሚ እንክብካቤ፣ የሕክምና ምርምር እና ትምህርት -- የምናደርገው ነገር ሁሉ ዋና ዓላማ ርህራሄ እና ፈጠራን በመጠቀም ማቅረብ።"
+                    : "Delivering world-class patient care, medical research, and education — driven by compassion and innovation in everything we do.")
+            </p>
+            <div class="hero-cta-row">
+                @if (isAuthenticated && dashboardUrl != null)
+                {
+                    <a href="@dashboardUrl" class="btn btn-hero-light">@Loc["GoToMyDashboard"]</a>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login" class="btn btn-hero-light">@Loc["NavLogin"]</a>
+                    <a asp-controller="Account" asp-action="Register" class="btn btn-hero-outline">@Loc["NavRegister"]</a>
+                }
+                <a asp-controller="Home" asp-action="Services" class="btn btn-accent">@Loc["NavServices"]</a>
+                <a asp-controller="Home" asp-action="Departments" class="btn btn-hero-outline">@Loc["NavDepartments"]</a>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 100% x 100% Sequential Image Slideshow (images uploaded by Super Admin) -->
+<section class="home-slider" id="homeSlider">
+    @if (Model.Slides.Count == 0)
+    {
+        <div class="slider-empty">@(isAm ? "ምስሎች በአድሚን ሲሰቀሉ እዚህ በተከታታይ ይታያሉ።" : "Images uploaded by the administrator will play here in sequence.")</div>
+    }
+    else
+    {
+        @for (var i = 0; i < Model.Slides.Count; i++)
+        {
+            var slide = Model.Slides[i];
+            var cap = isAm ? (slide.CaptionAm ?? slide.CaptionEn) : (slide.CaptionEn ?? slide.CaptionAm);
+            <div class="home-slide @(i == 0 ? "active" : "")">
+                <img src="@slide.ImagePath" alt="@(cap ?? "Hospital")" />
+                @if (!string.IsNullOrWhiteSpace(cap))
+                {
+                    <div class="home-slide-caption">@cap</div>
+                }
+            </div>
+        }
+        @if (Model.Slides.Count > 1)
+        {
+            <button type="button" class="slider-btn prev" aria-label="Previous">&#10094;</button>
+            <button type="button" class="slider-btn next" aria-label="Next">&#10095;</button>
+            <div class="slider-dots">
+                @for (var i = 0; i < Model.Slides.Count; i++)
+                {
+                    <button type="button" class="slider-dot @(i == 0 ? "active" : "")" aria-label="Slide @(i + 1)"></button>
+                }
+            </div>
+        }
+    }
+</section>
+
+<!-- Who We Are -->
+<section class="card" style="margin-bottom: 1.5rem; border-left: 5px solid #0D3465;">
+    <div class="gateway-tag">@(isAm ? "እኛ ማን ነን" : "Who We Are")</div>
+    <h2>@(isAm ? "በራዕይ የሚመራ፣ በእሴቶች የሚመራ።" : "Driven by Vision, Guided by Values.")</h2>
+    <p style="margin-bottom: 0; color: var(--muted);">
+        @(isAm
+            ? "እንጂባራ አጠቃላይ ሆስፒታል በምስራቅ አፍሪካ የጤና አጠባበቅን እንደገና ለማብራራት ቁርጠኛ ነው። በርህራሄ እና በፈጠራ ላይ የተመሰረተ ተልዕኮ ስላለን፣ ዓለም አቀፍ ደረጃውን የጠበቀ የታካሚ እንክብካቤ፣ ትምህርት እና ምርምር እናቀርባለን።"
+            : "Injibara General Hospital (EGH) is dedicated to redefining healthcare in East Africa. With a mission rooted in compassion and innovation, we deliver world-class patient care, medical education, and research.")
+    </p>
+</section>
+
+<!-- 50/50 Split: Vision, Mission & Core Values (Left 50%) + Image Slot (Right 50%) -->
+<section class="grid-50-50">
+    <div class="card" style="display:flex; flex-direction:column; justify-content:center;">
+        <h2 style="margin-bottom: 0.4rem;">🎯 @(isAm ? "ራዕይ" : "Vision")</h2>
+        <p style="margin-top: 0; color: var(--muted);">
+            @(isAm
+                ? "በምስራቅ አፍሪካ ግንባር ቀደም የጤና አጠባበቅ ተቋም ለመሆን፣ በታካሚ እንክብካቤ የላቀ ብቃት፣ ገንቢ የሕክምና ምርምር እና ትራንስፎርሜሽን ትምህርት - በ2030 በትብብር፣ በፈጠራ እና የዕድሜ ልክ ትምህርት ባህል የሚመራ።"
+                : "To become a leading healthcare institution in East Africa, recognized for excellence in patient care, impactful medical research, and transformative education — guided by collaboration, innovation, and lifelong learning by 2030.")
+        </p>
+
+        <h2 style="margin-bottom: 0.4rem;">🏥 @(isAm ? "ተልዕኮ" : "Mission")</h2>
+        <p style="margin-top: 0; color: var(--muted);">
+            @(isAm
+                ? "በተራቀቁ የሕክምና ቴክኖሎጂዎች እና ቁርጠኛ የሆኑ ከፍተኛ ችሎታ ባላቸው ባለሙያዎች ቡድን አማካኝነት የግል እና ርህራሄ የተሞላበት እንክብካቤ በማቅረብ የማህበረሰብ ደህንነትን ማሳደግ።"
+                : "To elevate community well-being by delivering personalized, compassionate care powered by advanced medical technology and a dedicated team of highly skilled professionals.")
+        </p>
+
+        <h2 style="margin-bottom: 0.4rem;">⭐ @(isAm ? "ዋና እሴቶች" : "Core Values")</h2>
+        <div class="table-responsive">
+            <table>
+                <tbody>
+                    <tr>
+                        <td><strong>@(isAm ? "ትብብር" : "Collaboration")</strong></td>
+                        <td>@(isAm ? "ለታካሚ ደህንነት በጋራ መስራት" : "Working together across specialties for patient safety")</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@(isAm ? "ፈጠራ" : "Innovation")</strong></td>
+                        <td>@(isAm ? "ዘመናዊ የሕክምና ቴክኖሎጂ እና ቀልጣፋ አገልግሎት" : "Modern medical technology and continuous service improvement")</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@(isAm ? "ቀጣይነት ያለው ትምህርት" : "Lifelong Learning")</strong></td>
+                        <td>@(isAm ? "ቀጣይ የሙያ እድገት እና የሕክምና ምርምር" : "Continuous medical research and clinical excellence")</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="showcase-image-card">
+        <img src="@showcaseUrl" alt="Hospital Campus Showcase" />
+    </div>
+</section>
+
+<!-- Our Featured Services -->
+<section class="card" style="margin-bottom: 1.5rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+        <div>
+            <h2 style="margin-bottom:0.2rem;">@(isAm ? "አገልግሎቶቻችን — አጠቃላይ እንክብካቤ፣ አንድ ሆስፒታል።" : "Our Services — Comprehensive Care, One Hospital.")</h2>
+            <p style="margin:0; color:var(--muted); font-size:0.92rem;">
+                @(isAm
+                    ? "ከድንገተኛ እንክብካቤ እስከ የላቀ የምርመራ ውጤቶች ድረስ፣ ባለሙያዎቻችን ለእያንዳንዱ የህይወት ደረጃ ሩህሩህ እና ዘመናዊ እንክብካቤ ይሰጣሉ።"
+                    : "From emergency response to advanced diagnostics, our specialists deliver compassionate, modern care at every stage of life.")
+            </p>
+        </div>
+        <a asp-controller="Home" asp-action="Services" class="btn btn-primary btn-sm">@Loc["ExploreServices"]</a>
+    </div>
+
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>@Loc["NavServices"]</th>
+                    <th>@Loc["Description"]</th>
+                    <th>@Loc["Actions"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>🚑 @(isAm ? "የአደጋ ጊዜ እንክብካቤ" : "Emergency Care")</strong></td>
+                    <td>@(isAm ? "ለአደጋዎች፣ ለአሰቃቂ ጉዳቶች እና ለአስቸኳይ እንክብካቤ 24/7 ወሳኝ ምላሽ - ከአምቡላንስ እና ከባለሙያ ድጋፍ ጋር።" : "24/7 critical response for accidents, trauma, and urgent care — supported by ambulance and trauma specialists.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="emergency" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+                <tr>
+                    <td><strong>🩺 @(isAm ? "የውስጥ ሕክምና" : "Internal Medicine")</strong></td>
+                    <td>@(isAm ? "የስኳር በሽታ፣ የደም ግፊት፣ ኢንፌክሽኖች እና ሥር የሰደዱ በሽታዎች አጠቃላይ አያያዝ።" : "Comprehensive management of diabetes, hypertension, infections, and chronic adult conditions.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="internal-medicine" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+                <tr>
+                    <td><strong>🤰 @(isAm ? "የሴቶች ጤና (የማህፀን ሐኪም)" : "Women's Health (OB-GYN)")</strong></td>
+                    <td>@(isAm ? "ደህንነቱ የተጠበቀ የወሊድ እንክብካቤ፣ የቤተሰብ እቅድ እና የላቀ የማህፀን ህክምና፣ የሲ-ሴክሽን እና የማጣሪያ ምርመራዎችን ጨምሮ።" : "Safe maternity care, family planning, advanced gynecology, C-section delivery, and screening.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="obgyn" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+                <tr>
+                    <td><strong>👶 @(isAm ? "የሕፃናት እና የሕፃናት እንክብካቤ" : "Pediatrics & Child Care")</strong></td>
+                    <td>@(isAm ? "ለአራስ ሕፃናት እና ሕፃናት ልዩ እንክብካቤ - ምርመራዎች፣ ክትባቶች እና ድንገተኛ አደጋዎች።" : "Specialized newborn and child care — checkups, immunizations, NICU, and pediatric emergencies.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="pediatrics" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+                <tr>
+                    <td><strong>🏥 @(isAm ? "ቀዶ ጥገና" : "Surgery")</strong></td>
+                    <td>@(isAm ? "አጠቃላይ፣ የአጥንት እና የዩሮሎጂ ቀዶ ጥገናዎች የላቀ ማደንዘዣ እና ከቀዶ ጥገና በኋላ ክትትል።" : "General, orthopedic, and urology surgeries with advanced anesthesia and post-operative follow-up.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="surgery" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+                <tr>
+                    <td><strong>🔬 @(isAm ? "ምርመራ እና ምስል" : "Diagnostics & Imaging")</strong></td>
+                    <td>@(isAm ? "አጠቃላይ የላብራቶሪ ምርመራዎች፣ ኤክስሬይ፣ አልትራሳውንድ፣ ኢሲጂ እና ኢንዶስኮፒ — ፈጣን እና አስተማማኝ።" : "Full laboratory diagnostics, X-ray, Ultrasound, CT, ECG, and Endoscopy — fast and reliable.")</td>
+                    <td><a asp-controller="Home" asp-action="Departments" asp-route-dept="diagnostics" class="btn btn-outline btn-sm">@Loc["NavDepartments"]</a></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+    (function () {
+        const slider = document.getElementById("homeSlider");
+        if (!slider) return;
+        const slides = slider.querySelectorAll(".home-slide");
+        const dots = slider.querySelectorAll(".slider-dot");
+        if (slides.length < 2) return;
+        let idx = 0, timer;
+        function show(n) {
+            idx = (n + slides.length) % slides.length;
+            slides.forEach((s, i) => s.classList.toggle("active", i === idx));
+            dots.forEach((d, i) => d.classList.toggle("active", i === idx));
+        }
+        function restart() { clearInterval(timer); timer = setInterval(() => show(idx + 1), 5000); }
+        slider.querySelector(".prev").addEventListener("click", () => { show(idx - 1); restart(); });
+        slider.querySelector(".next").addEventListener("click", () => { show(idx + 1); restart(); });
+        dots.forEach((d, i) => d.addEventListener("click", () => { show(i); restart(); }));
+        restart();
+    })();
+</script>
+}

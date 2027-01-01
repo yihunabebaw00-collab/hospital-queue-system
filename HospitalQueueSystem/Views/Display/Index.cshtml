@@ -1,0 +1,167 @@
+@model DisplayBoardViewModel
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="hero">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+        <div>
+            <h1>@Loc["DisplayTitle"]</h1>
+            <p>@(isAm ? "የቀጥታ የመጠበቂያ አዳራሽ ወረፋ እና የክፍል ጥሪ ሰሌዳ።" : "Live waiting room queue board with real-time voice announcement support.")</p>
+        </div>
+        <button id="audio-toggle-btn" type="button" class="btn btn-hero-light" onclick="enableBoardAudio()">
+            🔊 @Loc["EnableAudio"]
+        </button>
+    </div>
+</section>
+
+<div class="display-grid">
+    <div class="card">
+        <h2>@Loc["NowServing"]</h2>
+        <div id="now-serving-list">
+            @if (Model.NowServing.Count == 0)
+            {
+                <div class="admin-empty-state">@Loc["NoActiveServing"]</div>
+            }
+            else
+            {
+                @foreach (var t in Model.NowServing)
+                {
+                    <div class="serving-card">
+                        <div>
+                            <div class="ticket">@t.TicketNumber</div>
+                            <div>@t.Doctor?.GetName(isAm) — @t.Department?.GetName(isAm)</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div class="room">@t.RoomNumber</div>
+                            <span class="badge badge-serving">@Loc.QueueStatusText(t.Status)</span>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>@Loc["UpNext"]</h2>
+        <div class="admin-table-wrap">
+            <table class="admin-data-table">
+                <thead>
+                    <tr>
+                        <th>@Loc["TicketNo"]</th>
+                        <th>@Loc["Department"]</th>
+                        <th>@Loc["Priority"]</th>
+                    </tr>
+                </thead>
+                <tbody id="up-next-body">
+                    @foreach (var t in Model.UpNext)
+                    {
+                        var priClass = t.Priority == PriorityLevel.Emergency ? "badge-emergency" : t.Priority == PriorityLevel.Urgent ? "badge-urgent" : "badge-normal";
+                        <tr>
+                            <td><strong>@t.TicketNumber</strong></td>
+                            <td>@t.Department?.GetName(isAm)</td>
+                            <td><span class="badge @priClass">@Loc.PriorityText(t.Priority)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let audioUnlocked = false;
+
+    function enableBoardAudio() {
+        audioUnlocked = true;
+        const btn = document.getElementById("audio-toggle-btn");
+        btn.textContent = "@Loc["AudioEnabled"]";
+        btn.classList.remove("btn-primary");
+        btn.classList.add("btn-success");
+        playChime();
+    }
+
+    function playChime() {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            const now = ctx.currentTime;
+            [660, 880].forEach((freq, idx) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(freq, now + idx * 0.18);
+                gain.gain.setValueAtTime(0.08, now + idx * 0.18);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.18 + 0.25);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + idx * 0.18);
+                osc.stop(now + idx * 0.18 + 0.25);
+            });
+        } catch {}
+    }
+
+    function escapeHtml(str) {
+        return String(str ?? "").replace(/[&<>"']/g, s => ({
+            "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+        }[s]));
+    }
+
+    async function refreshBoardData() {
+        try {
+            const res = await fetch("/Display/BoardData");
+            if (!res.ok) return;
+            const data = await res.json();
+
+            const servingEl = document.getElementById("now-serving-list");
+            if (data.nowServing.length === 0) {
+                servingEl.innerHTML = `<p style="color: var(--muted);">@Loc["NoActiveServing"]</p>`;
+            } else {
+                servingEl.innerHTML = data.nowServing.map(t => `
+                    <div class="serving-card">
+                        <div>
+                            <div class="ticket">${escapeHtml(t.ticketNumber)}</div>
+                            <div>${escapeHtml(t.doctorName)} — ${escapeHtml(t.departmentName)}</div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div class="room">${escapeHtml(t.roomNumber)}</div>
+                            <span class="badge badge-serving">${escapeHtml(t.status)}</span>
+                        </div>
+                    </div>
+                `).join("");
+            }
+
+            const upNextEl = document.getElementById("up-next-body");
+            upNextEl.innerHTML = data.upNext.map(t => {
+                const cls = t.priorityKey === "Emergency" ? "badge-emergency" : t.priorityKey === "Urgent" ? "badge-urgent" : "badge-normal";
+                return `
+                    <tr>
+                        <td><strong>${escapeHtml(t.ticketNumber)}</strong></td>
+                        <td>${escapeHtml(t.departmentName)}</td>
+                        <td><span class="badge ${cls}">${escapeHtml(t.priority)}</span></td>
+                    </tr>`;
+            }).join("");
+        } catch (err) {
+            console.warn("Board refresh failed", err);
+        }
+    }
+
+    window.onHospitalPatientCalled = function (data) {
+        if (audioUnlocked) {
+            playChime();
+            if ("speechSynthesis" in window) {
+                window.speechSynthesis.cancel();
+                const text = `Ticket ${data.ticketNumber.replace("-", " ")}, please proceed to ${data.roomNumber}.`;
+                window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+            }
+        }
+        refreshBoardData();
+    };
+
+    window.onHospitalQueueUpdated = function () {
+        refreshBoardData();
+    };
+</script>
+}

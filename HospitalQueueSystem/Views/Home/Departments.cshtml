@@ -1,0 +1,209 @@
+@model DepartmentsViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var selected = (Model.SelectedSlug ?? "opd").ToLowerInvariant();
+
+    var deptCatalog = new (string Slug, string Icon, string NameAm, string NameEn, string SummaryAm, string SummaryEn, string[] BulletsAm, string[] BulletsEn)[]
+    {
+        ("opd", "💊", "የተመላላሽ ታካሚ እንክብካቤ (OPD)", "Outpatient Care (OPD)",
+            "አጠቃላይ እና ልዩ ክሊኒኮችን ጨምሮ አጠቃላይ የመጀመሪያ ግንኙነት እንክብካቤ።",
+            "Comprehensive first-contact care including general and specialist clinics.",
+            new[] {
+                "አጠቃላይ እና የልዩ ባለሙያ ምክክር",
+                "የመከላከያ ህክምና እና የጤና ምርመራ",
+                "የክትባት ክሊኒክ",
+                "አነስተኛ የተመላላሽ ታካሚ ሂደቶች",
+                "የማህበራዊ ስራ እና የአእምሮ ጤና ድጋፍ",
+                "የፊዚዮቴራፒ እና የጥርስ ህክምና አገልግሎቶች",
+                "ከቀዶ ጥገና በፊት እና በኋላ ክሊኒኮች",
+                "የፋርማሲ እና የላብራቶሪ ናሙና ስብስብ"
+            },
+            new[] {
+                "General and specialist medical consultations",
+                "Preventive medicine and comprehensive health checkups",
+                "Immunization clinic",
+                "Minor outpatient procedures",
+                "Social work and mental health support",
+                "Physiotherapy and dental care services",
+                "Pre-operative and post-operative follow-up clinics",
+                "Pharmacy and laboratory specimen collection"
+            }),
+        ("emergency", "🚑", "ድንገተኛ አደጋ", "Emergency Care",
+            "ለድንገተኛ ሕመም እና አደጋዎች 24/7 ፈጣን ምላሽ እና ማረጋጊያ።",
+            "24/7 rapid trauma stabilization and critical emergency care.",
+            new[] { "24/7 የድንገተኛ መቀበያ እና triage", "የአደጋ እና የአሰቃቂ ጉዳት ማረጋጊያ", "የአምቡላንስ አገልግሎት", "ፈጣን የልብና የትንፋሽ ድጋፍ" },
+            new[] { "24/7 emergency triage and resuscitation", "Trauma stabilization", "Ambulance dispatch & transport", "Acute cardiac & respiratory care" }),
+        ("internal-medicine", "🩺", "የውስጥ ሕክምና", "Internal Medicine",
+            "የአዋቂዎች ውስብስብ እና ሥር የሰደዱ በሽታዎች ምርመራና ሕክምና።",
+            "Adult diagnosis and chronic care for cardiovascular, metabolic, and infectious diseases.",
+            new[] { "የስኳር በሽታ እና የደም ግፊት ክትትል", "የልብና የደም ሥር (Cardiology) ምክክር", "የሳንባ እና ተላላፊ በሽታዎች", "የኩላሊትና የሆድ ዕቃ ሕክምና" },
+            new[] { "Diabetes & hypertension management", "Cardiology & ECG evaluation", "Respiratory & infectious disease care", "Chronic disease follow-up clinics" }),
+        ("neurology", "🧠", "የነርቭ ሕክምና", "Neurology",
+            "ለስትሮክ፣ ለሚጥል በሽታ እና ለነርቭ መታወክ ልዩ እንክብካቤ።",
+            "Specialized neurological assessment and care.",
+            new[] { "የስትሮክ ምርመራና ክትትል", "የሚጥል በሽታ (Epilepsy) ክሊኒክ", "የራስ ምታት እና ማይግሬን ሕክምና", "የነርቭ መታወክ ክትትል" },
+            new[] { "Stroke acute care & prevention", "Epilepsy clinic", "Chronic headache & migraine therapy", "Peripheral nerve disorder care" }),
+        ("neurosurgery", "🔬", "የነርቭ ቀዶ ጥገና", "Neurosurgery",
+            "ለጭንቅላት እና ለአከርካሪ አጥንት ችግሮች የላቀ ቀዶ ጥገና።",
+            "Advanced surgical treatment for brain, spine, and head injuries.",
+            new[] { "የጭንቅላት ጉዳት ቀዶ ጥገና", "የአከርካሪ አጥንት ችግሮች", "የአእምሮ ዕጢ ምርመራና ቀዶ ጥገና", "ከቀዶ ጥገና በኋላ ICU ክትትል" },
+            new[] { "Head trauma surgery", "Spinal decompression & stabilization", "Brain tumor neurosurgery", "Post-op neurological monitoring" }),
+        ("surgery", "🏥", "የቀዶ ጥገና አገልግሎቶች", "Surgical Services",
+            "አጠቃላይ፣ የአጥንት እና የዩሮሎጂ ቀዶ ጥገናዎች በዘመናዊ ቴክኖሎጂ።",
+            "Comprehensive surgical care across general, orthopedic, and urology units.",
+            new[] { "አጠቃላይ የሆድ እና የቀዶ ጥገና አገልግሎት", "የአጥንት ህክምና (Orthopedics)", "የዩሮሎጂ ቀዶ ጥገና", "የላቀ ማደንዘዣ እና Recovery" },
+            new[] { "General & abdominal surgery", "Orthopedic & fracture surgery", "Urological procedures", "Modern anesthesia & recovery ward" }),
+        ("obgyn", "🤰", "የፅንስና የማህፀን ሕክምና (OB/GYN)", "Obstetrics & Gynecology",
+            "የሴቶችን ጤና፣ እርግዝና እና የወሊድ እንክብካቤ።",
+            "Complete women's health, maternity, and gynecological care.",
+            new[] { "የቅድመ ወሊድ እና የድህረ ወሊድ ክትትል", "መደበኛ እና ሲ-ሴክሽን ወሊድ", "የቤተሰብ እቅድ", "የማህፀን ካንሰር ማጣሪያ" },
+            new[] { "Antenatal & postnatal clinics", "Safe normal & C-section delivery", "Family planning services", "Gynecological & cancer screening" }),
+        ("pediatrics", "👶", "የሕፃናት ሕክምና", "Pediatrics & Neonatology",
+            "ለጨቅላ ሕፃናት እና ልጆች የተሟላ የጤና እንክብካቤ።",
+            "Dedicated care for newborns, infants, and children.",
+            new[] { "የሕፃናት ምርመራ እና ክትባት", "የNICU አራስ ሕፃናት እንክብካቤ", "የሕፃናት ድንገተኛ አደጋ", "የእድገት እና የተመጣጠነ ምግብ ክትትል" },
+            new[] { "Pediatric consultations & vaccines", "Neonatal Intensive Care (NICU)", "Pediatric emergency triage", "Growth & developmental monitoring" }),
+        ("diagnostics", "🩻", "ምርመራዎች እና ምስል", "Diagnostics & Imaging",
+            "ፈጣን እና ትክክለኛ የላብራቶሪ እና የራዲዮሎጂ ምርመራዎች።",
+            "Accurate laboratory testing and medical imaging.",
+            new[] { "ሙሉ የደም፣ ሽንት እና ማይክሮባዮሎጂ ላብራቶሪ", "ሲቲ ስካን እና ዲጂታል ኤክስሬይ", "አልትራሳውንድ እና ኢሲጂ (ECG)", "ኢንዶስኮፒ (Endoscopy)" },
+            new[] { "Clinical chemistry, hematology & microbiology", "CT Scan & Digital X-Ray", "Ultrasound & ECG", "Diagnostic Endoscopy" }),
+        ("psychiatry", "🧩", "ሳይካትሪ እና የአእምሮ ጤና", "Psychiatry & Mental Health",
+            "ሚስጥራዊ እና ሙያዊ የአእምሮ ጤና ምክር እና ሕክምና።",
+            "Compassionate psychiatric care, therapy, and counseling.",
+            new[] { "የአእምሮ ጤና ምርመራ", "የግል እና የቤተሰብ ምክር", "የሱስ ማገገሚያ ድጋፍ", "የጭንቀት እና ድብርት ሕክምና" },
+            new[] { "Psychiatric assessment", "Individual & family counseling", "Addiction recovery support", "Anxiety & depression therapy" }),
+        ("dermatology", "🧴", "የቆዳ ህክምና", "Dermatology",
+            "ለቆዳ፣ ፀጉር እና ጥፍር በሽታዎች ልዩ ሕክምና።",
+            "Clinical and preventive skin care.",
+            new[] { "የቆዳ ኢንፌክሽን እና አለርጂ ሕክምና", "የቆዳ ምርመራ", "የመከላከያ የቆዳ እንክብካቤ" },
+            new[] { "Skin infection & allergy care", "Dermatological diagnostics", "Preventive skin care" }),
+        ("ophthalmology", "👁️", "የዓይን ህክምና", "Ophthalmology",
+            "የእይታ ምርመራ፣ የዓይን ሞራ ግርዶሽ እና ግላኮማ ሕክምና።",
+            "Comprehensive vision and eye care.",
+            new[] { "የዓይን ሞራ ግርዶሽ ቀዶ ጥገና", "የግላኮማ ክትትል", "የእይታ እና የመነጽር ምርመራ" },
+            new[] { "Cataract surgery", "Glaucoma management", "Vision testing & refraction" }),
+        ("ent", "👂", "ENT (ጆሮ፣ አፍንጫ እና ጉሮሮ)", "ENT (Ear, Nose & Throat)",
+            "የመስማት፣ የሳይነስ እና የጉሮሮ ሕክምና።",
+            "Specialized ear, nose, and throat care.",
+            new[] { "የመስማት ምርመራ", "የሳይነስ እና አፍንጫ ሕክምና", "የጉሮሮ እና ቶንሲል ቀዶ ጥገና" },
+            new[] { "Audiology & ear care", "Sinus & nasal endoscopy", "Throat & tonsil surgery" }),
+        ("dental", "🦷", "የጥርስ ህክምና / የአፍ ጤና", "Dental & Oral Health",
+            "የጥርስ ጽዳት፣ መሙላት፣ ማውጣት እና የአፍ ንፅህና።",
+            "Full preventive and restorative dental care.",
+            new[] { "የጥርስ ማውጣት እና መሙላት", "የጥርስ ጽዳት (Scaling)", "የአፍ ጤና ትምህርት" },
+            new[] { "Tooth extraction & filling", "Dental cleaning & scaling", "Oral hygiene counseling" }),
+        ("physiotherapy", "🏃", "ፊዚዮቴራፒ እና ማገገሚያ", "Physiotherapy & Rehabilitation",
+            "ከቀዶ ጥገና እና ከስትሮክ በኋላ የአካል ማገገሚያ።",
+            "Physical rehabilitation and pain recovery.",
+            new[] { "የስትሮክ ማገገሚያ", "የእግር ጉዞ እና የመገጣጠሚያ ስልጠና", "የህመም ማስታገሻ ቴራፒ" },
+            new[] { "Stroke motor rehabilitation", "Gait & mobility training", "Musculoskeletal pain therapy" }),
+        ("mch", "🤱", "የእናቶች እና የህፃናት ጤና (MCH)", "Maternal & Child Health (MCH)",
+            "የእናቶች እና የሕፃናት የተቀናጀ የጤና ክትትል።",
+            "Integrated maternal and infant health clinics.",
+            new[] { "የእርግዝና ክትትል", "የክትባት ፕሮግራም", "የእናቶች ድህረ-ወሊድ እንክብካቤ" },
+            new[] { "Prenatal monitoring", "Child immunization", "Postnatal maternal care" }),
+        ("hiv-tb", "🛡️", "ኤችአይቪ/ኤድስ እና ሳንባ ነቀርሳ", "HIV/AIDS & Tuberculosis",
+            "ሚስጥራዊ ምርመራ፣ ሕክምና እና የረጅም ጊዜ ክትትል።",
+            "Confidential HIV & TB testing, treatment, and prevention.",
+            new[] { "ነፃ እና ሚስጥራዊ ምርመራ", "የART እና TB ሕክምና", "የምክር እና የመከላከያ አገልግሎት" },
+            new[] { "Confidential testing & counseling", "ART & DOTS TB treatment", "Prevention & follow-up" }),
+        ("nutrition", "🥗", "የአመጋገብ አገልግሎቶች", "Nutrition Services",
+            "ለሕፃናት፣ ለእናቶች እና ለታካሚዎች የስነ-ምግብ ምክር።",
+            "Clinical dietetics and therapeutic nutrition.",
+            new[] { "የስኳርና የልብ ታካሚዎች አመጋገብ", "የሕፃናት የተመጣጠነ ምግብ ክትትል" },
+            new[] { "Therapeutic diets for diabetes & heart", "Pediatric nutrition monitoring" }),
+        ("public-health", "🌍", "የአካባቢ እና የህዝብ ጤና", "Environmental & Public Health",
+            "የመከላከያ፣ የንፅህና እና የማህበረሰብ ጤና ትምህርት።",
+            "Disease prevention, hygiene, and public health outreach.",
+            new[] { "የንፅህና እና ኢንፌክሽን መከላከል", "የማህበረሰብ ጤና ትምህርት" },
+            new[] { "Hospital infection prevention", "Community health education" }),
+        ("admin", "📋", "የአስተዳደር አገልግሎቶች", "Administrative Services",
+            "የሕክምና ሪከርድ፣ የፋይናንስ ክፍያ እና የታካሚ ድጋፍ።",
+            "Medical records, billing, and patient coordination.",
+            new[] { "የሕክምና መዝገብ (MRN) አገልግሎት", "የፋይናንስ እና ኢንሹራንስ ድጋፍ", "የቀጠሮ እና ወረፋ ድጋፍ" },
+            new[] { "Medical record (MRN) coordination", "Finance & insurance desk", "Appointment & queue assistance" })
+    };
+}
+
+<section class="hero">
+    <div class="breadcrumb-bar">
+        <a asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
+        <span>»</span>
+        <span>@Loc["NavDepartments"]</span>
+    </div>
+    <h1>@(isAm ? "የሕክምና ክፍላችን ዝርዝር አገልግሎቶች እና ልዩ አገልግሎቶች ያሉት" : "Our Medical Departments with Detailed Clinical Services")</h1>
+    <p>
+        @(isAm
+            ? "በእንጅባራ አጠቃላይ ሆስፒታል ውስጥ በተመላላሽ ታካሚዎች፣ በድንገተኛ አደጋዎች፣ በቀዶ ጥገና እና በሌሎችም ውስጥ ሁሉን አቀፍ እንክብካቤ የሚሰጡ ልዩ የሕክምና ክፍሎችን ያስሱ።"
+            : "Explore specialized medical departments at Injibara General Hospital delivering comprehensive outpatient, emergency, surgical, and diagnostic care.")
+    </p>
+</section>
+
+<section class="card">
+    <h2>@Loc["NavDepartments"]</h2>
+    <p style="color: var(--muted); margin-top: 0;">
+        @(isAm
+            ? "በእንጅባራ አጠቃላይ የሚቀርቡ ዝርዝር አገልግሎቶችን እና ምርመራዎችን ለማየት አንድ ክፍል ላይ ጠቅ ያድርጉ።"
+            : "Click any department on the left to inspect detailed services and diagnostic capabilities offered at EGH.")
+    </p>
+
+    <div class="dept-split">
+        <!-- LEFT: department list -->
+        <div class="dept-list">
+            @foreach (var d in deptCatalog)
+            {
+                var isActive = d.Slug == selected;
+                <button type="button" class="dept-pill-btn @(isActive ? "active" : "")" onclick="selectDepartment('@d.Slug', this)">
+                    @d.Icon @(isAm ? d.NameAm : d.NameEn)
+                </button>
+            }
+        </div>
+
+        <!-- RIGHT: selected department details -->
+        <div class="dept-detail-col">
+            @foreach (var d in deptCatalog)
+            {
+                var isVisible = d.Slug == selected;
+                <div id="dept-panel-@d.Slug" class="dept-detail-panel card" style="background: var(--surface-alt); border-left: 5px solid #0D3465; margin-bottom: 0; display: @(isVisible ? "block" : "none");">
+                    <h3 style="font-size: 1.25rem; margin-bottom: 0.35rem;">@d.Icon @(isAm ? d.NameAm : d.NameEn)</h3>
+                    <p style="font-weight: 600; color: #0D3465;">@(isAm ? d.SummaryAm : d.SummaryEn)</p>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>@(isAm ? "ዝርዝር አገልግሎቶች እና ምርመራዎች" : "Detailed Services & Procedures")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{
+                                    var bullets = isAm ? d.BulletsAm : d.BulletsEn;
+                                }
+                                @for (int i = 0; i < bullets.Length; i++)
+                                {
+                                    <tr>
+                                        <td style="width: 55px;"><strong>@(i + 1)</strong></td>
+                                        <td>@bullets[i]</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+<script>
+    function selectDepartment(slug, btn) {
+        document.querySelectorAll(".dept-detail-panel").forEach(p => p.style.display = "none");
+        document.querySelectorAll(".dept-pill-btn").forEach(b => b.classList.remove("active"));
+        const target = document.getElementById("dept-panel-" + slug);
+        if (target) target.style.display = "block";
+        if (btn) btn.classList.add("active");
+    }
+</script>
+}

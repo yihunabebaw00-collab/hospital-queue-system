@@ -1,0 +1,56 @@
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="hero">
+    <h1>@Loc["AboutHeroTitle"]</h1>
+    <p>@Loc["AboutHeroSubtitle"]</p>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <h2>🏥 @Loc["AboutMissionTitle"]</h2>
+        <p>@Loc["AboutMissionText"]</p>
+        @if (isAm)
+        {
+            <ul>
+                <li>በሁለት ቋንቋ (English እና አማርኛ) ሙሉ አገልግሎት</li>
+                <li>የቀጠሮ እና የወረፋ ክትትል በቀጥታ (Real-Time SignalR)</li>
+                <li>የተለያዩ የህክምና ክፍሎች እና ስፔሻሊስት ሐኪሞች</li>
+            </ul>
+        }
+        else
+        {
+            <ul>
+                <li>Full bilingual experience in English and አማርኛ</li>
+                <li>Real-time appointment scheduling and live queue display</li>
+                <li>Specialized clinical departments and coordinated referrals</li>
+            </ul>
+        }
+    </div>
+
+    <div class="card">
+        <h2>🔒 @Loc["AboutPrivacyTitle"]</h2>
+        <p>@Loc["AboutPrivacyText"]</p>
+        @if (isAm)
+        {
+            <ul>
+                <li><strong>ታካሚዎች:</strong> የራሳቸውን ቀጠሮ፣ ወረፋ እና ሪፈራል ብቻ ያያሉ።</li>
+                <li><strong>ሐኪሞች:</strong> የራሳቸውን ወረፋ፣ ሪፈራል መፍጠር እና የራሳቸውን አፈጻጸም ሪፖርት ብቻ ያያሉ።</li>
+                <li><strong>ኦፕሬሽን አድሚን:</strong> ሐኪሞችን ያስተዳድራል፣ ሪፈራል ያጸድቃል።</li>
+                <li><strong>ድጋፍ አድሚን:</strong> ሪፖርቶችን ያመነጫል፣ ተጠቃሚዎችን ይደግፋል።</li>
+                <li><strong>ሱፐር አድሚን:</strong> ኦዲት፣ ደህንነት እና የስርዓት ቁጥጥር ያከናውናል።</li>
+            </ul>
+        }
+        else
+        {
+            <ul>
+                <li><strong>Patients:</strong> Access only their own bookings, queue tickets, and referrals.</li>
+                <li><strong>Doctors:</strong> Manage their own consultation queue, create referrals, and view their own performance reports.</li>
+                <li><strong>Operations Admin:</strong> Manage doctors, schedules, leave, queue operations, and approve/cancel referrals.</li>
+                <li><strong>Support Admin:</strong> Generate reports, support users, and dispatch notifications.</li>
+                <li><strong>Super Admin:</strong> Security governance, system settings, audit logs, and read-only oversight.</li>
+            </ul>
+        }
+    </div>
+</section>

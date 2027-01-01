@@ -1,0 +1,50 @@
+@model RegisterInput
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="auth-stage">
+    <div class="circular-auth-wrapper circular-register-wrapper">
+        <div class="circular-auth-ring"></div>
+        <div class="circular-auth-card circular-register-card">
+            <div class="circular-auth-header">
+                <span class="auth-badge">@Loc["PatientPortalTag"]</span>
+                <h1>@Loc["RegisterHeading"]</h1>
+                <p>@Loc["RegisterSubtitle"]</p>
+            </div>
+
+            <form asp-action="Register" method="post" class="circular-auth-form">
+                <div class="pill-input-group">
+                    <input asp-for="FullName" type="text" class="pill-input" placeholder="@Loc["FullName"]" required />
+                </div>
+
+                <div class="pill-input-group">
+                    <input asp-for="Email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required />
+                </div>
+
+                <div class="pill-input-group">
+                    <input asp-for="PhoneNumber" type="text" class="pill-input" placeholder="@Loc["PhoneNumber"] (09...)" required />
+                </div>
+
+                <div class="pill-input-row">
+                    <input asp-for="Password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"]" minlength="6" required />
+                    <input asp-for="ConfirmPassword" type="password" class="pill-input" placeholder="@Loc["ConfirmPassword"]" minlength="6" required />
+                </div>
+
+                <div class="pill-input-group">
+                    <select asp-for="PreferredLanguage" class="pill-input pill-select">
+                        <option value="en">Preferred: English</option>
+                        <option value="am">Preferred: አማርኛ (Amharic)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="pill-submit-btn">@Loc["RegisterButton"]</button>
+            </form>
+
+            <div class="circular-auth-footer">
+                <span>@Loc["HaveAccountPrompt"]</span>
+                <a asp-action="Login" class="auth-link-cyan">@Loc["LoginLink"]</a>
+            </div>
+        </div>
+    </div>
+</section>

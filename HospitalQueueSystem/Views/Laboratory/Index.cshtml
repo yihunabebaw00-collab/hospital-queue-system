@@ -1,0 +1,177 @@
+@model List<LabOrder>
+@{
+    var isAm = Loc.IsAmharic;
+    var pendingOrders = Model.Where(o => o.Status == LabOrderStatus.Pending).ToList();
+    var completedOrders = Model.Where(o => o.Status != LabOrderStatus.Pending).ToList();
+}
+
+<section class="hero">
+    <h1>@Loc["NavLaboratory"] — @Loc["LabOrdersTitle"]</h1>
+    <p>@(isAm ? "የላብራቶሪ ምርመራ ትዕዛዞችን ይመልከቱ እና ውጤቶችን በቀጥታ ለሐኪሞች ይላኩ።" : "Process pending laboratory orders and send completed results directly to doctors.")</p>
+</section>
+
+<div class="admin-workspace theme-lab" data-ws-key="laboratory" data-default-panel="lab-pending">
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @Loc["NavLaboratory"]</span>
+        <span>▾</span>
+    </button>
+
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "ላብራቶሪ ክፍል" : "Lab Desk")</span>
+            <h2>@Loc["NavLaboratory"]</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">🧪 @Loc["LabOrdersTitle"]</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="lab-pending">
+                        <span class="admin-nav-link-label">⏳ Pending Orders</span>
+                        <span class="admin-count-pill @(pendingOrders.Count > 0 ? "warn" : "")">@pendingOrders.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="lab-completed">
+                        <span class="admin-nav-link-label">✅ Completed / All</span>
+                        <span class="admin-count-pill">@completedOrders.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="lab-pending">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">⏳</span></div>
+                <div class="admin-kpi-value">@pendingOrders.Count</div>
+                <div class="admin-kpi-label">Pending Orders</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="lab-completed">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">✅</span></div>
+                <div class="admin-kpi-value">@completedOrders.Count</div>
+                <div class="admin-kpi-label">Completed / History</div>
+            </button>
+        </div>
+
+        <section class="admin-panel" data-panel="lab-pending">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">⏳</span>
+                    <div><h2>@Loc["LabOrdersTitle"] — Pending</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (pendingOrders.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["Patient"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["LabTestLabel"]</th>
+                                    <th>@Loc["LabResultLabel"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var li = 1; }
+                                @foreach (var o in pendingOrders)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(li++)</td>
+                                        <td><strong>@o.OrderCode</strong></td>
+                                        <td>@o.Patient?.FullName</td>
+                                        <td>@o.Doctor?.GetName(isAm)</td>
+                                        <td><strong>@o.TestName</strong><div class="admin-cell-sub">@o.ClinicalNote</div></td>
+                                        <td>
+                                            <form asp-action="SubmitResult" method="post" style="display:flex; flex-direction:column; gap:0.4rem;">
+                                                <input type="hidden" name="orderId" value="@o.Id" />
+                                                <textarea name="result" rows="2" maxlength="1000" class="form-control" required></textarea>
+                                                <button type="submit" class="btn btn-success btn-sm" style="align-self:flex-start;">✓ @Loc["LabSendResultBtn"]</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="admin-panel" data-panel="lab-completed">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">✅</span>
+                    <div><h2>@Loc["LabOrdersTitle"] — History</h2></div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="lab-history-table">@completedOrders.Count / @completedOrders.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (completedOrders.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-toolbar">
+                        <input type="text" class="admin-search-input" data-table-filter="lab-history-table" placeholder="Filter order, patient, test..." />
+                    </div>
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="lab-history-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["Patient"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["LabTestLabel"]</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@Loc["LabResultLabel"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var hi = 1; }
+                                @foreach (var o in completedOrders)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(hi++)</td>
+                                        <td><strong>@o.OrderCode</strong></td>
+                                        <td>@o.Patient?.FullName</td>
+                                        <td>@o.Doctor?.GetName(isAm)</td>
+                                        <td>@o.TestName</td>
+                                        <td><span class="badge @(o.Status == LabOrderStatus.Completed ? "badge-serving" : "badge-called")">@o.Status</span></td>
+                                        <td>@(o.Result ?? "-")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/admin-workspace.js"></script>
+<script>
+    // Do not reload while the technician is typing a result
+    window.onHospitalQueueUpdated = function () {
+        if ([...document.querySelectorAll('textarea')].every(t => !t.value)) location.reload();
+    };
+</script>
+}

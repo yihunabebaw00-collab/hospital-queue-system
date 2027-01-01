@@ -1,0 +1,85 @@
+@model ContactInput
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="hero">
+    <div class="breadcrumb-bar">
+        <a asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
+        <span>»</span>
+        <span>@Loc["NavContactUs"]</span>
+    </div>
+    <h1>@(isAm ? "ያግኙን (Get in Touch with Us)" : "Get in Touch with Us")</h1>
+    <p>
+        @(isAm
+            ? "የሕክምና ምክር ከፈለጉ፣ ቀጠሮ መያዝ ከፈለጉ ወይም ስለ አገልግሎቶቻችን ጥያቄ ካለዎት ቡድናችን እርስዎን ለመርዳት ዝግጁ ነው። ከእንጂባራ አጠቃላይ ሆስፒታል ርህራሄ የተሞላበት እንክብካቤ እና ሙያዊ ድጋፍ ያግኙ።"
+            : "Whether you need medical advice, want to book an appointment, or simply have a question about our services, our team is ready to assist you. Reach out to us today and experience compassionate care and professional support from Injibara General Hospital.")
+    </p>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <h2>@(isAm ? "የእውቂያ መረጃ (Get in Touch)" : "Get in Touch")</h2>
+        <p style="color: var(--muted);">
+            @(isAm
+                ? "ጥያቄዎችዎን ለመመለስ እና አስፈላጊውን ድጋፍ ለመስጠት እዚህ ነን። በስልክ፣ በኢሜይል ወይም ከጎን ያለውን ቅጽ በመሙላት ያግኙን።"
+                : "We’re here to answer your questions and provide the support you need. Reach out to us via phone, email, or use the form, and our team will get back to you as soon as possible.")
+        </p>
+
+        <div class="table-responsive">
+            <table>
+                <tbody>
+                    <tr>
+                        <td><strong>TEL</strong></td>
+                        <td>
+                            <div>+25111-6670995</div>
+                            <div>+25111-6670994</div>
+                            <div>+25111-6670990</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td><strong>Email</strong></td>
+                        <td><a href="mailto:info@eas-eth.org">info@eas-eth.org</a></td>
+                    </tr>
+                    <tr>
+                        <td><strong>P.O.BOX</strong></td>
+                        <td>3898</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@(isAm ? "አድራሻ" : "Address")</strong></td>
+                        <td>Bole Sub city Ring Road / Megenagna on The Road From Gerji Beside AMCE, Quality Village, EAS Building, ADDIS ABABA, ETHIOPIA</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>@(isAm ? "መልእክት ይላኩልን (Send Us a Message)" : "Send Us a Message")</h2>
+        <form asp-action="Contact" method="post">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>@(isAm ? "ስም * (First Name)" : "Name * First")</label>
+                    <input asp-for="FirstName" class="form-control" required />
+                </div>
+                <div class="form-group">
+                    <label>@(isAm ? "የአባት ስም * (Last Name)" : "Last *")</label>
+                    <input asp-for="LastName" class="form-control" required />
+                </div>
+                <div class="form-group">
+                    <label>@(isAm ? "ስልክ * (Phone)" : "Phone *")</label>
+                    <input asp-for="Phone" class="form-control" placeholder="+251..." required />
+                </div>
+                <div class="form-group">
+                    <label>@(isAm ? "ኢሜይል * (Email)" : "Email *")</label>
+                    <input asp-for="Email" type="email" class="form-control" required />
+                </div>
+            </div>
+            <div class="form-group">
+                <label>@(isAm ? "መልእክትዎ * (Your Message)" : "Your Message *")</label>
+                <textarea asp-for="Message" rows="4" class="form-control" required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary">@(isAm ? "መልእክት ላክ" : "Send Message")</button>
+        </form>
+    </div>
+</section>

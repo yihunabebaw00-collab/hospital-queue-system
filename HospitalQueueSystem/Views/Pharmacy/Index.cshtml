@@ -1,0 +1,309 @@
+@model PharmacyDashboardViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var invoiceMap = Model.PharmacyInvoices
+        .Where(i => i.PrescriptionId.HasValue)
+        .GroupBy(i => i.PrescriptionId!.Value)
+        .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Id).First());
+    var forcedPanel = !string.IsNullOrWhiteSpace(Model.StatusFilter) ? "ph-prescriptions" : "";
+}
+
+<section class="hero hero-support">
+    <h1>@Loc["PharmacyTitle"]</h1>
+    <p>@Loc["PharmacySubtitle"]</p>
+</section>
+
+<div class="admin-workspace theme-pharmacy" data-ws-key="pharmacy" data-default-panel="ph-prescriptions" data-force-panel="@forcedPanel">
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @Loc["PharmacyTitle"]</span>
+        <span>▾</span>
+    </button>
+
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "ፋርማሲ ክፍል" : "Pharmacy Desk")</span>
+            <h2>@Loc["PharmacyTitle"]</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">💊 @(isAm ? "ፋርማሲ እና ክምችት" : "Dispensing & Stock")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="ph-prescriptions">
+                        <span class="admin-nav-link-label">📋 @Loc["PrescriptionsTableTitle"]</span>
+                        <span class="admin-count-pill @(Model.PendingCount > 0 ? "warn" : "")">@Model.Prescriptions.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="ph-catalog">
+                        <span class="admin-nav-link-label">💊 @Loc["MedicationCatalogTitle"]</span>
+                        <span class="admin-count-pill @(Model.LowStockCount > 0 ? "danger" : "")">@Model.Medications.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="ph-summary">
+                        <span class="admin-nav-link-label">📊 @Loc["SummaryLabel"]</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="ph-notifications">
+                        <span class="admin-nav-link-label">🔔 @Loc["MyNotificationsTitle"]</span>
+                        <span class="admin-count-pill">@Model.Notifications.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+
+        <div class="admin-sidebar-footer">
+            <button type="button" data-ws-expand-all>▾ @(isAm ? "ክፈት" : "Expand")</button>
+            <button type="button" data-ws-collapse-all>▴ @(isAm ? "ዝጋ" : "Collapse")</button>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="ph-prescriptions">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">⏳</span></div>
+                <div class="admin-kpi-value">@Model.PendingCount</div>
+                <div class="admin-kpi-label">Pending Rx</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="ph-summary">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">✅</span></div>
+                <div class="admin-kpi-value">@Model.DispensedTodayCount</div>
+                <div class="admin-kpi-label">Dispensed Today</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="ph-catalog">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">⚠️</span></div>
+                <div class="admin-kpi-value">@Model.LowStockCount</div>
+                <div class="admin-kpi-label">Low Stock Alerts</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="ph-catalog">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">💊</span></div>
+                <div class="admin-kpi-value">@Model.Medications.Count(m => m.IsActive)</div>
+                <div class="admin-kpi-label">Active Items</div>
+            </button>
+        </div>
+
+        <!-- PANEL 1: Prescriptions Queue -->
+        <section class="admin-panel" data-panel="ph-prescriptions">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📋</span>
+                    <div>
+                        <h2>@Loc["PrescriptionsTableTitle"]</h2>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="ph-rx-table">@Model.Prescriptions.Count / @Model.Prescriptions.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="ph-rx-table" placeholder="Filter code, patient, medication..." />
+                    <form asp-action="Index" method="get" class="admin-toolbar-group">
+                        <select name="statusFilter" class="form-control" style="max-width:180px; padding:0.42rem 0.6rem; font-size:0.86rem;">
+                            <option value="">All Status</option>
+                            @foreach (PrescriptionStatus st in Enum.GetValues(typeof(PrescriptionStatus)))
+                            {
+                                <option value="@st" selected="@(Model.StatusFilter == st.ToString())">@st</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-accent btn-sm">@Loc["Search"]</button>
+                    </form>
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="ph-rx-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["Reference"]</th>
+                                <th>@Loc["Patient"]</th>
+                                <th>@Loc["Doctor"]</th>
+                                <th>@Loc["MedicationLabel"]</th>
+                                <th>@Loc["QuantityLabel"]</th>
+                                <th>@Loc["DosageLabel"]</th>
+                                <th>Finance Payment</th>
+                                <th>@Loc["Status"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var rxi = 1; }
+                            @foreach (var rx in Model.Prescriptions)
+                            {
+                                invoiceMap.TryGetValue(rx.Id, out var inv);
+                                var isPaid = inv?.Status == InvoiceStatus.Paid;
+                                <tr>
+                                    <td class="admin-row-num">@(rxi++)</td>
+                                    <td><strong>@rx.PrescriptionCode</strong></td>
+                                    <td>@rx.Patient?.FullName</td>
+                                    <td>@rx.Doctor?.GetName(isAm)</td>
+                                    <td>@rx.Medication?.GetName(isAm)</td>
+                                    <td>@rx.Quantity</td>
+                                    <td>@rx.Dosage <div class="admin-cell-sub">@rx.Instructions</div></td>
+                                    <td>
+                                        @if (inv != null)
+                                        {
+                                            <span class="badge @(isPaid ? "badge-serving" : "badge-called")">@inv.InvoiceNumber: @inv.Status</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-normal">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(rx.Status == PrescriptionStatus.Dispensed ? "badge-serving" : rx.Status == PrescriptionStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                            @rx.Status
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (rx.Status == PrescriptionStatus.Pending)
+                                        {
+                                            <form asp-action="DispensePrescription" method="post">
+                                                <input type="hidden" name="prescriptionId" value="@rx.Id" />
+                                                <button type="submit" class="btn btn-success btn-sm">@Loc["DispenseBtn"]</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <small style="color:var(--muted);">@rx.DispensedBy</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 2: Medication Catalog -->
+        <section class="admin-panel" data-panel="ph-catalog">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">💊</span>
+                    <div>
+                        <h2>@Loc["MedicationCatalogTitle"]</h2>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="ph-meds-table">@Model.Medications.Count / @Model.Medications.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="ph-meds-table" placeholder="Filter code or medication..." />
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="ph-meds-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>Code</th>
+                                <th>@Loc["MedicationLabel"]</th>
+                                <th>@Loc["UnitPriceLabel"]</th>
+                                <th>@Loc["StockQuantityLabel"]</th>
+                                <th>@Loc["Status"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var mi = 1; }
+                            @foreach (var m in Model.Medications)
+                            {
+                                var low = m.StockQuantity <= m.ReorderLevel;
+                                <tr>
+                                    <td class="admin-row-num">@(mi++)</td>
+                                    <td><span class="badge badge-normal">@m.Code</span></td>
+                                    <td><strong>@m.GetName(isAm)</strong> <small style="color:var(--muted);">(@m.Unit)</small></td>
+                                    <td>@m.UnitPrice.ToString("0.00") ETB</td>
+                                    <td><span class="badge @(low ? "badge-emergency" : "badge-serving")">@m.StockQuantity</span></td>
+                                    <td>@(m.IsActive ? Loc["ActiveLabel"] : Loc["Deactivated"])</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 3: Summary -->
+        <section class="admin-panel" data-panel="ph-summary">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📊</span>
+                    <div>
+                        <h2>@Loc["PharmacyTitle"] — @Loc["SummaryLabel"]</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-table-wrap">
+                    <table class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th>Pending Prescriptions</th>
+                                <th>Dispensed Today</th>
+                                <th>Low Stock Alerts</th>
+                                <th>Active Catalog Items</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><span class="badge badge-called">@Model.PendingCount</span></td>
+                                <td><span class="badge badge-serving">@Model.DispensedTodayCount</span></td>
+                                <td><span class="badge @(Model.LowStockCount > 0 ? "badge-emergency" : "badge-serving")">@Model.LowStockCount</span></td>
+                                <td><strong>@Model.Medications.Count(m => m.IsActive)</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 4: Notifications -->
+        <section class="admin-panel" data-panel="ph-notifications">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔔</span>
+                    <div>
+                        <h2>@Loc["MyNotificationsTitle"]</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Notifications.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TitleLabel"]</th>
+                                    <th>@Loc["MessageLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var pni = 1; }
+                                @foreach (var n in Model.Notifications)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(pni++)</td>
+                                        <td><strong>@n.GetTitle(isAm)</strong></td>
+                                        <td>@n.GetMessage(isAm)</td>
+                                        <td>@n.SentAt.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-workspace.js"></script>
+}

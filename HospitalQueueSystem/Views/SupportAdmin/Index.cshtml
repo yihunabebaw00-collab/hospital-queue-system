@@ -1,0 +1,902 @@
+@model SupportAdminViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var forcedPanel = !string.IsNullOrWhiteSpace(Model.DoctorSearch)
+        ? "sup-doctors"
+        : (!string.IsNullOrWhiteSpace(Model.UserSearch) || !string.IsNullOrWhiteSpace(Model.RoleFilter))
+            ? "sup-search"
+            : "";
+    var unreadMessages = Model.ContactMessages.Count(c => !c.IsRead);
+    var requestedReports = Model.Reports.Count(r => r.Status != ReportStatus.Generated);
+}
+
+<section class="hero hero-support">
+    <h1>@Loc["SupportAdminTitle"]</h1>
+    <p>@Loc["SupportAdminSubtitle"]</p>
+</section>
+
+<div class="admin-workspace theme-support" data-ws-key="support-admin" data-default-panel="sup-create-user" data-force-panel="@forcedPanel">
+    <!-- Mobile Sidebar Toggle -->
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @(isAm ? "ድጋፍ አድሚን (Support Admin)" : "Support Admin Menu")</span>
+        <span>▾</span>
+    </button>
+
+    <!-- LEFT SIDEBAR: DROPDOWN LINKS -->
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "ድጋፍ ቁጥጥር" : "Support Menu")</span>
+            <h2>@(isAm ? "Support Admin — ድጋፍ አድሚን" : "Support Admin")</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <!-- Dropdown 1: User Management -->
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">👥 @(isAm ? "የተጠቃሚ አስተዳደር" : "User Management")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sup-create-user">
+                        <span class="admin-nav-link-label">➕ Create User</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-search">
+                        <span class="admin-nav-link-label">🔍 Search</span>
+                        <span class="admin-count-pill">@Model.Users.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-update">
+                        <span class="admin-nav-link-label">✏️ Update</span>
+                        <span class="admin-count-pill">@Model.Users.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-reset-password">
+                        <span class="admin-nav-link-label">🔐 Reset Password</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-delete-user">
+                        <span class="admin-nav-link-label">🗑️ Delete User</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown 2: Reports -->
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">📊 @(isAm ? "ሪፖርቶች" : "Reports")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sup-request-report">
+                        <span class="admin-nav-link-label">📝 Request</span>
+                        <span class="admin-count-pill @(requestedReports > 0 ? "warn" : "")">@requestedReports</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-generate-report">
+                        <span class="admin-nav-link-label">⚙️ Generate</span>
+                        <span class="admin-count-pill">@Model.Reports.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown 3: Notifications -->
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">🔔 @(isAm ? "ማሳወቂያዎች" : "Notifications")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sup-broadcast">
+                        <span class="admin-nav-link-label">📢 Send Broadcast Notification</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-targeted">
+                        <span class="admin-nav-link-label">🎯 Send Targeted Notification</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-notification-history">
+                        <span class="admin-nav-link-label">🕘 Notification History</span>
+                        <span class="admin-count-pill">@Model.Notifications.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown 4: Directory & Contact Inbox -->
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">📬 @(isAm ? "ዝርዝር እና መልእክቶች" : "Directory & Inbox")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="sup-doctors">
+                        <span class="admin-nav-link-label">🩺 Doctors Directory</span>
+                        <span class="admin-count-pill">@Model.Doctors.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="sup-inbox">
+                        <span class="admin-nav-link-label">📨 Contact Us Messages Inbox</span>
+                        <span class="admin-count-pill @(unreadMessages > 0 ? "danger" : "")">@Model.ContactMessages.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+
+        <div class="admin-sidebar-footer">
+            <button type="button" data-ws-expand-all>▾ @(isAm ? "ሁሉንም ክፈት" : "Expand")</button>
+            <button type="button" data-ws-collapse-all>▴ @(isAm ? "ሁሉንም ዝጋ" : "Collapse")</button>
+        </div>
+    </aside>
+
+    <!-- RIGHT MAIN WORKSPACE -->
+    <div class="admin-main">
+        <!-- Quick KPI Summary Strip -->
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="sup-search">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">👥</span></div>
+                <div class="admin-kpi-value">@Model.Users.Count</div>
+                <div class="admin-kpi-label">Total Users</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sup-generate-report">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">📊</span></div>
+                <div class="admin-kpi-value">@Model.Reports.Count</div>
+                <div class="admin-kpi-label">System Reports</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sup-notification-history">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🔔</span></div>
+                <div class="admin-kpi-value">@Model.Notifications.Count</div>
+                <div class="admin-kpi-label">Notifications</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sup-doctors">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🩺</span></div>
+                <div class="admin-kpi-value">@Model.Doctors.Count</div>
+                <div class="admin-kpi-label">Doctors Directory</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="sup-inbox">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">📨</span></div>
+                <div class="admin-kpi-value">@unreadMessages</div>
+                <div class="admin-kpi-label">Unread Messages</div>
+            </button>
+        </div>
+
+        <!-- PANEL 1: Create User -->
+        <section class="admin-panel" data-panel="sup-create-user">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">➕</span>
+                    <div>
+                        <h2>Create User — @Loc["CreateUserTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "አዲስ የታካሚ ወይም የሰራተኛ መለያ በሰንጠረዥ መልክ ይፍጠሩ።" : "Create a new patient or staff account using the structured table form.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="CreateUser" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>👤 @Loc["CreateUserTitle"]</span>
+                        <a href="#sup-search" class="btn btn-outline btn-sm" data-jump-panel="sup-search">View Users Table →</a>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["FullName"]</th>
+                                <td><input name="FullName" class="form-control" required /></td>
+                                <th>@Loc["EmailLabel"]</th>
+                                <td><input name="Email" type="email" class="form-control" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <td><input name="PhoneNumber" class="form-control" required /></td>
+                                <th>@Loc["PasswordLabel"]</th>
+                                <td><input name="Password" type="password" class="form-control" minlength="6" required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["RoleLabel"]</th>
+                                <td>
+                                    <select name="Role" class="form-control">
+                                        <option value="@((int)UserRole.Patient)">Patient</option>
+                                        <option value="@((int)UserRole.Receptionist)">Receptionist</option>
+                                        <option value="@((int)UserRole.Doctor)">Doctor</option>
+                                        <option value="@((int)UserRole.FinanceOfficer)">FinanceOfficer</option>
+                                        <option value="@((int)UserRole.Pharmacist)">Pharmacist</option>
+                                        <option value="@((int)UserRole.LabTechnician)">Lab Technician</option>
+                                    </select>
+                                </td>
+                                <th>@Loc["LanguageLabel"]</th>
+                                <td>
+                                    <select name="PreferredLanguage" class="form-control">
+                                        <option value="en">English</option>
+                                        <option value="am">አማርኛ</option>
+                                    </select>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="reset" class="btn btn-outline btn-sm">Clear</button>
+                        <button type="submit" class="btn btn-primary">➕ @Loc["CreateUserBtn"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 2: Request Report -->
+        <section class="admin-panel" data-panel="sup-request-report">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📝</span>
+                    <div>
+                        <h2>Request — @Loc["RequestReportBtn"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "አዲስ የስርዓት ሪፖርት በቀን ገደብ ይጠይቁ።" : "Submit a new report request for background generation.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="RequestReport" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>📝 @Loc["RequestReportBtn"]</span>
+                        <a href="#sup-generate-report" class="btn btn-outline btn-sm" data-jump-panel="sup-generate-report">Go to Generate →</a>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["ReportTypeLabel"]</th>
+                                <td colspan="3">
+                                    <select name="reportType" class="form-control">
+                                        <option value="DoctorPerformance">@Loc["ReportDoctorPerf"]</option>
+                                        <option value="Appointments">@Loc["ReportAppointments"]</option>
+                                        <option value="NoShowRate">@Loc["ReportNoShowRate"]</option>
+                                        <option value="AverageWaitingTime">@Loc["ReportAvgWaitTime"]</option>
+                                        <option value="FinanceReport">@Loc["ReportFinance"]</option>
+                                        <option value="PharmacyReport">@Loc["ReportPharmacy"]</option>
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["DateFrom"]</th>
+                                <td><input name="dateFrom" type="date" value="@DateOnly.FromDateTime(DateTime.Today.AddDays(-7)).ToString("yyyy-MM-dd")" class="form-control" /></td>
+                                <th>@Loc["DateTo"]</th>
+                                <td><input name="dateTo" type="date" value="@DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd")" class="form-control" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-accent">📝 @Loc["RequestReportBtn"]</button>
+                    </div>
+                </form>
+
+                <div class="admin-section-divider">⏳ @(isAm ? "የቅርብ ጊዜ የሪፖርት ጥያቄዎች" : "Recent Report Requests")</div>
+                @if (Model.Reports.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["ReportTitle"]</th>
+                                    <th>@(isAm ? "የቀን ገደብ" : "Date Range")</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@(isAm ? "ጠያቂ" : "Requested By")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var rqi = 1; }
+                                @foreach (var r in Model.Reports)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(rqi++)</td>
+                                        <td><strong>@r.GetTitle(isAm)</strong></td>
+                                        <td>@r.DateFrom.ToString("yyyy-MM-dd") → @r.DateTo.ToString("yyyy-MM-dd")</td>
+                                        <td><span class="badge @(r.Status == ReportStatus.Generated ? "badge-serving" : "badge-called")">@r.Status</span></td>
+                                        <td>@r.RequestedBy</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 3: Generate Reports -->
+        <section class="admin-panel" data-panel="sup-generate-report">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">⚙️</span>
+                    <div>
+                        <h2>Generate — @Loc["ReportsCenterTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የተጠየቁ ሪፖርቶችን ያዘጋጁ እና CSV ፋይል ያውርዱ።" : "Generate requested reports and download completed CSV files.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal">@Model.Reports.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Reports.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-toolbar">
+                        <input type="text" class="admin-search-input" data-table-filter="sup-reports-table" placeholder="Filter reports..." />
+                        <a href="#sup-request-report" class="btn btn-accent btn-sm" data-jump-panel="sup-request-report">📝 Request New Report</a>
+                    </div>
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="sup-reports-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["ReportTitle"]</th>
+                                    <th>@(isAm ? "የቀን ገደብ" : "Period")</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@Loc["SummaryLabel"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var gi = 1; }
+                                @foreach (var r in Model.Reports)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(gi++)</td>
+                                        <td><strong>@r.GetTitle(isAm)</strong></td>
+                                        <td>@r.DateFrom.ToString("yyyy-MM-dd") → @r.DateTo.ToString("yyyy-MM-dd")</td>
+                                        <td><span class="badge @(r.Status == ReportStatus.Generated ? "badge-serving" : "badge-called")">@r.Status</span></td>
+                                        <td>@(string.IsNullOrWhiteSpace(r.SummaryText) ? "-" : r.SummaryText)</td>
+                                        <td>
+                                            <div class="admin-inline-actions">
+                                                <form asp-action="GenerateReport" method="post" style="display:inline;">
+                                                    <input type="hidden" name="reportId" value="@r.Id" />
+                                                    <button type="submit" class="btn btn-primary btn-sm">⚙️ @Loc["GenerateReportBtn"]</button>
+                                                </form>
+                                                @if (r.Status == ReportStatus.Generated)
+                                                {
+                                                    <a asp-action="DownloadReport" asp-route-reportId="@r.Id" class="btn btn-success btn-sm">⬇ @Loc["Download"]</a>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 4: Search Users -->
+        <section class="admin-panel" data-panel="sup-search">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔍</span>
+                    <div>
+                        <h2>Search — @(isAm ? "ተጠቃሚዎችን ፈልግ" : "Search Users")</h2>
+                        <p class="admin-panel-sub">@(isAm ? "በስም፣ ኢሜይል፣ ስልክ ወይም ሚና ተጠቃሚዎችን በፍጥነት ይፈልጉ።" : "Search and filter all registered users by keyword or role.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-search-table">@Model.Users.Count / @Model.Users.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="SearchUsers" method="get" class="admin-toolbar">
+                    <div class="admin-toolbar-group">
+                        <input name="search" value="@Model.UserSearch" class="admin-search-input" placeholder="@Loc["SearchUsersPlaceholder"]" />
+                        <select name="roleFilter" class="form-control" style="max-width:170px; padding:0.42rem 0.6rem; font-size:0.86rem;">
+                            <option value="">@Loc["AllRoles"]</option>
+                            @foreach (UserRole r in Enum.GetValues(typeof(UserRole)))
+                            {
+                                <option value="@r" selected="@(Model.RoleFilter == r.ToString())">@r</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-accent btn-sm">🔍 @Loc["Search"]</button>
+                    </div>
+                    <input type="text" class="admin-search-input" data-table-filter="sup-search-table" placeholder="Quick filter rows..." />
+                </form>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sup-search-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["FullName"]</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["Status"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var sui = 1; }
+                            @foreach (var u in Model.Users)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(sui++)</td>
+                                    <td><strong>@u.FullName</strong></td>
+                                    <td>@u.Email</td>
+                                    <td>@u.PhoneNumber</td>
+                                    <td><span class="badge badge-normal">@u.Role</span></td>
+                                    <td>
+                                        <span class="badge @(u.IsActive ? "badge-serving" : "badge-cancelled")">
+                                            @(u.IsActive ? Loc["ActiveLabel"] : Loc["Deactivated"])
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="admin-inline-actions">
+                                            <button type="button" class="btn btn-outline btn-sm" data-jump-panel="sup-update">✏️ Update</button>
+                                            <button type="button" class="btn btn-outline btn-sm" data-jump-panel="sup-reset-password">🔐 Reset</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 5: Update User -->
+        <section class="admin-panel" data-panel="sup-update">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">✏️</span>
+                    <div>
+                        <h2>Update — @Loc["UpdateUserCol"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የተጠቃሚ ስም፣ ስልክ፣ ሚና እና የአገልግሎት ሁኔታን በሰንጠረዥ ያዘምኑ።" : "Edit user profile fields, roles, and active status directly in the table.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-update-table">@Model.Users.Count / @Model.Users.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sup-update-table" placeholder="Filter users to update..." />
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sup-update-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["FullName"] / @Loc["PhoneNumber"] / @Loc["RoleLabel"] / @Loc["Status"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var uui = 1; }
+                            @foreach (var u in Model.Users)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(uui++)</td>
+                                    <td>
+                                        <strong>@u.FullName</strong>
+                                        <div class="admin-cell-sub">@u.Email</div>
+                                    </td>
+                                    <td>
+                                        <form asp-action="UpdateUser" method="post" class="admin-inline-actions">
+                                            <input type="hidden" name="userId" value="@u.Id" />
+                                            <input name="fullName" value="@u.FullName" class="form-control" style="max-width:155px; padding:0.32rem 0.5rem; font-size:0.82rem;" />
+                                            <input name="phoneNumber" value="@u.PhoneNumber" class="form-control" style="max-width:120px; padding:0.32rem 0.5rem; font-size:0.82rem;" />
+                                            <select name="role" class="form-control" style="max-width:140px; padding:0.32rem 0.45rem; font-size:0.82rem;">
+                                                @foreach (UserRole r in Enum.GetValues(typeof(UserRole)))
+                                                {
+                                                    <option value="@((int)r)" selected="@(u.Role == r)">@r</option>
+                                                }
+                                            </select>
+                                            <input type="hidden" name="preferredLanguage" value="@u.PreferredLanguage" />
+                                            <select name="isActive" class="form-control" style="max-width:110px; padding:0.32rem 0.45rem; font-size:0.82rem;">
+                                                <option value="true" selected="@u.IsActive">@Loc["ActiveLabel"]</option>
+                                                <option value="false" selected="@(!u.IsActive)">@Loc["Deactivated"]</option>
+                                            </select>
+                                            <button type="submit" class="btn btn-primary btn-sm">💾 @Loc["UpdateBtn"]</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 6: Reset Password -->
+        <section class="admin-panel" data-panel="sup-reset-password">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔐</span>
+                    <div>
+                        <h2>Reset Password — @Loc["ResetPasswordCol"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ለተጠቃሚዎች አዲስ የይለፍ ቃል በፍጥነት ይመድቡ (ቢያንስ 6 ቁምፊ)።" : "Assign a new password (min 6 characters) for non-SuperAdmin accounts.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-reset-table">@Model.Users.Count / @Model.Users.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sup-reset-table" placeholder="Filter user by name or email..." />
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sup-reset-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["FullName"]</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["ResetPasswordCol"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var rwi = 1; }
+                            @foreach (var u in Model.Users)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(rwi++)</td>
+                                    <td><strong>@u.FullName</strong></td>
+                                    <td>@u.Email</td>
+                                    <td><span class="badge badge-normal">@u.Role</span></td>
+                                    <td>
+                                        <form asp-action="ResetUserPassword" method="post" class="admin-inline-actions">
+                                            <input type="hidden" name="userId" value="@u.Id" />
+                                            <input type="password" name="newPassword" class="form-control" style="max-width:190px; padding:0.32rem 0.55rem; font-size:0.83rem;" placeholder="@Loc["NewPassPlaceholder"]" minlength="6" required />
+                                            <button type="submit" class="btn btn-warning btn-sm">🔐 @Loc["ResetBtn"]</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 7: Delete User (preserved existing functionality) -->
+        <section class="admin-panel" data-panel="sup-delete-user">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🗑️</span>
+                    <div>
+                        <h2>Delete User — @Loc["DeleteCol"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የተፈቀዱ የተጠቃሚ መለያዎችን ከስርዓቱ ያስወግዱ።" : "Remove non-protected user accounts permanently.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-delete-table">@Model.Users.Count / @Model.Users.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sup-delete-table" placeholder="Filter users..." />
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sup-delete-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["FullName"]</th>
+                                <th>@Loc["EmailLabel"]</th>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <th>@Loc["RoleLabel"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var dui = 1; }
+                            @foreach (var u in Model.Users)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(dui++)</td>
+                                    <td><strong>@u.FullName</strong></td>
+                                    <td>@u.Email</td>
+                                    <td>@u.PhoneNumber</td>
+                                    <td><span class="badge badge-normal">@u.Role</span></td>
+                                    <td>
+                                        <form asp-action="DeleteUser" method="post" style="display:inline;">
+                                            <input type="hidden" name="userId" value="@u.Id" />
+                                            <button type="submit" class="btn btn-danger btn-sm">🗑 @Loc["DeleteBtn"]</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 8: Send Broadcast Notification -->
+        <section class="admin-panel" data-panel="sup-broadcast">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📢</span>
+                    <div>
+                        <h2>Send Broadcast Notification — @Loc["SendBroadcastTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ለሁሉም ተጠቃሚዎች ወይም ለአንድ ሚና የጋራ ማሳወቂያ ይላኩ።" : "Broadcast real-time notifications to all users or a selected role.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="SendBroadcastNotification" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>📢 @Loc["SendBroadcastTitle"]</span>
+                        <a href="#sup-notification-history" class="btn btn-outline btn-sm" data-jump-panel="sup-notification-history">View History →</a>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["TitleEn"]</th>
+                                <td><input name="titleEn" class="form-control" required /></td>
+                                <th>@Loc["TitleAm"]</th>
+                                <td><input name="titleAm" class="form-control" /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["TargetRoleOptional"]</th>
+                                <td colspan="3">
+                                    <select name="targetRole" class="form-control">
+                                        <option value="">@Loc["AllRoles"]</option>
+                                        @foreach (UserRole r in Enum.GetValues(typeof(UserRole)))
+                                        {
+                                            <option value="@((int)r)">@r</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["MessageEn"]</th>
+                                <td><textarea name="messageEn" rows="3" class="form-control" required></textarea></td>
+                                <th>@Loc["MessageAm"]</th>
+                                <td><textarea name="messageAm" rows="3" class="form-control"></textarea></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">📢 @Loc["SendBroadcastBtn"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 9: Send Targeted Notification -->
+        <section class="admin-panel" data-panel="sup-targeted">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🎯</span>
+                    <div>
+                        <h2>Send Targeted Notification — @Loc["SendTargetedTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ለአንድ የተመረጠ ተጠቃሚ ቀጥተኛ ማሳወቂያ ይላኩ።" : "Send a direct real-time notification to a specific user.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="SendTargetedNotification" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>🎯 @Loc["SendTargetedTitle"]</span>
+                        <a href="#sup-notification-history" class="btn btn-outline btn-sm" data-jump-panel="sup-notification-history">View History →</a>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["SelectRecipientUser"]</th>
+                                <td colspan="3">
+                                    <select name="targetUserId" class="form-control" required>
+                                        @foreach (var u in Model.Users)
+                                        {
+                                            <option value="@u.Id">@u.FullName (@u.Email - @u.Role)</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["TitleEn"]</th>
+                                <td><input name="titleEn" class="form-control" required /></td>
+                                <th>@Loc["TitleAm"]</th>
+                                <td><input name="titleAm" class="form-control" /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["MessageEn"]</th>
+                                <td><textarea name="messageEn" rows="3" class="form-control" required></textarea></td>
+                                <th>@Loc["MessageAm"]</th>
+                                <td><textarea name="messageAm" rows="3" class="form-control"></textarea></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-accent">🎯 @Loc["SendTargetedBtn"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 10: Doctors Directory -->
+        <section class="admin-panel" data-panel="sup-doctors">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🩺</span>
+                    <div>
+                        <h2>Doctors Directory — @Loc["DoctorsReadOnlyTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የሐኪሞችን ዝርዝር፣ ክፍል እና የዝግጁነት ሁኔታ በሰንጠረዥ ይፈልጉ።" : "Read-only directory of doctors, specialties, rooms, and status.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-doctors-table">@Model.Doctors.Count / @Model.Doctors.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="sup-doctors-table" placeholder="Quick filter table..." />
+                    <form asp-action="Index" method="get" class="admin-toolbar-group">
+                        <input name="doctorSearch" value="@Model.DoctorSearch" class="admin-search-input" placeholder="@Loc["SearchDoctorsPlaceholder"]" />
+                        <button type="submit" class="btn btn-accent btn-sm">@Loc["Search"]</button>
+                    </form>
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="sup-doctors-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["Doctor"]</th>
+                                <th>@(isAm ? "ስፔሻሊቲ" : "Specialty")</th>
+                                <th>@Loc["Department"]</th>
+                                <th>@Loc["Room"]</th>
+                                <th>@Loc["Status"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var di = 1; }
+                            @foreach (var doc in Model.Doctors)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(di++)</td>
+                                    <td><strong>@doc.GetName(isAm)</strong></td>
+                                    <td>@doc.GetSpecialty(isAm)</td>
+                                    <td>@doc.Department?.GetName(isAm)</td>
+                                    <td><span class="badge badge-normal">@doc.RoomNumber</span></td>
+                                    <td>
+                                        @if (!doc.IsActive)
+                                        {
+                                            <span class="badge badge-cancelled">@Loc["Deactivated"]</span>
+                                        }
+                                        else if (doc.IsOnLeave)
+                                        {
+                                            <span class="badge badge-called">@Loc["OnLeave"]</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge badge-serving">@Loc["Available"]</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 11: Notification History -->
+        <section class="admin-panel" data-panel="sup-notification-history">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🕘</span>
+                    <div>
+                        <h2>Notification History — @Loc["NotificationHistoryTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የተላኩ የጋራ እና የተለዩ ማሳወቂያዎች ታሪክ ሰንጠረዥ።" : "Complete log of sent broadcast and targeted notifications.")</p>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="sup-notif-table">@Model.Notifications.Count / @Model.Notifications.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Notifications.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-toolbar">
+                        <input type="text" class="admin-search-input" data-table-filter="sup-notif-table" placeholder="Filter title, message, recipient..." />
+                    </div>
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="sup-notif-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TypeLabel"]</th>
+                                    <th>@Loc["TitleLabel"]</th>
+                                    <th>@Loc["MessageLabel"]</th>
+                                    <th>@Loc["RecipientLabel"]</th>
+                                    <th>@Loc["SentByLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ni = 1; }
+                                @foreach (var n in Model.Notifications)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ni++)</td>
+                                        <td>
+                                            <span class="badge @(n.IsBroadcast ? "badge-serving" : "badge-called")">
+                                                @(n.IsBroadcast ? Loc["BroadcastBadge"] : Loc["TargetedBadge"])
+                                            </span>
+                                        </td>
+                                        <td><strong>@n.GetTitle(isAm)</strong></td>
+                                        <td>@n.GetMessage(isAm)</td>
+                                        <td>@(n.TargetUserEmail ?? n.TargetRole?.ToString() ?? Loc["AllUsersLabel"])</td>
+                                        <td>@n.SentBy</td>
+                                        <td>@n.SentAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 12: Contact Us Messages Inbox -->
+        <section class="admin-panel" data-panel="sup-inbox">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📨</span>
+                    <div>
+                        <h2>Contact Us Messages Inbox — @Loc["ContactMessagesInboxTitle"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "ከContact Us ገጽ የተላኩ መልእክቶችን ይመልከቱ እና እንደተነበበ ምልክት ያድርጉ።" : "Review incoming inquiries and mark messages as read.")</p>
+                    </div>
+                </div>
+                <div class="admin-panel-actions">
+                    <span class="badge @(unreadMessages > 0 ? "badge-emergency" : "badge-serving")">Unread: @unreadMessages</span>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.ContactMessages.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-toolbar">
+                        <input type="text" class="admin-search-input" data-table-filter="sup-inbox-table" placeholder="Filter sender, phone, email, message..." />
+                    </div>
+                    <div class="admin-table-wrap scroll-y">
+                        <table id="sup-inbox-table" class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["FullName"]</th>
+                                    <th>@Loc["PhoneNumber"]</th>
+                                    <th>@Loc["EmailLabel"]</th>
+                                    <th>@Loc["MessageLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ci = 1; }
+                                @foreach (var c in Model.ContactMessages)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ci++)</td>
+                                        <td><strong>@c.FirstName @c.LastName</strong></td>
+                                        <td>@c.Phone</td>
+                                        <td>@c.Email</td>
+                                        <td>@c.Message</td>
+                                        <td>@c.SubmittedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                                        <td>
+                                            @if (c.IsRead)
+                                            {
+                                                <span class="badge badge-normal">Read</span>
+                                            }
+                                            else
+                                            {
+                                                <form asp-action="MarkContactMessageRead" method="post" style="display:inline;">
+                                                    <input type="hidden" name="id" value="@c.Id" />
+                                                    <button type="submit" class="btn btn-success btn-sm">✓ Mark Read</button>
+                                                </form>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-workspace.js"></script>
+}

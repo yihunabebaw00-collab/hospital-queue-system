@@ -1,0 +1,388 @@
+@model FinanceDashboardViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var forcedPanel = (!string.IsNullOrWhiteSpace(Model.Search) || !string.IsNullOrWhiteSpace(Model.StatusFilter))
+        ? "fin-invoices"
+        : "";
+}
+
+<section class="hero hero-ops">
+    <h1>@Loc["FinanceTitle"]</h1>
+    <p>@Loc["FinanceSubtitle"]</p>
+</section>
+
+<div class="admin-workspace theme-finance" data-ws-key="finance" data-default-panel="fin-referred" data-force-panel="@forcedPanel">
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @Loc["FinanceTitle"]</span>
+        <span>▾</span>
+    </button>
+
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "ፋይናንስ ክፍል" : "Billing Desk")</span>
+            <h2>@Loc["FinanceTitle"]</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">💳 @(isAm ? "ክፍያዎች እና ደረሰኞች" : "Billing & Payments")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="fin-referred">
+                        <span class="admin-nav-link-label">🩺 @Loc["ReferredPatientsTitle"]</span>
+                        <span class="admin-count-pill @(Model.ReferredTickets.Count > 0 ? "warn" : "")">@Model.ReferredTickets.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="fin-create">
+                        <span class="admin-nav-link-label">➕ @Loc["CreateInvoiceTitle"]</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="fin-invoices">
+                        <span class="admin-nav-link-label">🧾 @Loc["InvoicesTableTitle"]</span>
+                        <span class="admin-count-pill">@Model.Invoices.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="fin-summary">
+                        <span class="admin-nav-link-label">📊 @Loc["SummaryLabel"]</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="fin-notifications">
+                        <span class="admin-nav-link-label">🔔 @Loc["MyNotificationsTitle"]</span>
+                        <span class="admin-count-pill">@Model.Notifications.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+
+        <div class="admin-sidebar-footer">
+            <button type="button" data-ws-expand-all>▾ @(isAm ? "ክፈት" : "Expand")</button>
+            <button type="button" data-ws-collapse-all>▴ @(isAm ? "ዝጋ" : "Collapse")</button>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="fin-summary">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">💰</span></div>
+                <div class="admin-kpi-value">@Model.TotalCollected.ToString("0")</div>
+                <div class="admin-kpi-label">@Loc["TotalCollectedLabel"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="fin-summary">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">📈</span></div>
+                <div class="admin-kpi-value">@Model.TodayCollected.ToString("0")</div>
+                <div class="admin-kpi-label">@Loc["TodayCollectedLabel"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="fin-invoices">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">⏳</span></div>
+                <div class="admin-kpi-value">@Model.PendingAmount.ToString("0")</div>
+                <div class="admin-kpi-label">@Loc["PendingAmountLabel"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="fin-referred">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🩺</span></div>
+                <div class="admin-kpi-value">@Model.ReferredTickets.Count</div>
+                <div class="admin-kpi-label">@(isAm ? "ክፍያ የሚጠብቁ" : "Awaiting Payment")</div>
+            </button>
+        </div>
+
+        <!-- PANEL 1: Referred Patients Awaiting Payment -->
+        <section class="admin-panel" data-panel="fin-referred">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🩺</span>
+                    <div>
+                        <h2>@Loc["ReferredPatientsTitle"] (@Model.ReferredTickets.Count)</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.ReferredTickets.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoReferredPatients"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TicketNo"]</th>
+                                    <th>@Loc["Patient"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["AmountLabel"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var rti = 1; }
+                                @foreach (var t in Model.ReferredTickets)
+                                {
+                                    var hasInv = Model.TicketInvoices.TryGetValue(t.Id, out var tInv);
+                                    <tr>
+                                        <td class="admin-row-num">@(rti++)</td>
+                                        <td><strong>@t.TicketNumber</strong></td>
+                                        <td>@t.Patient?.FullName</td>
+                                        <td>@t.Doctor?.GetName(isAm)</td>
+                                        @if (hasInv && tInv != null)
+                                        {
+                                            <td><strong>@tInv.Amount.ToString("0.00") ETB</strong> <div class="admin-cell-sub">@tInv.InvoiceNumber</div></td>
+                                            <td>
+                                                <form asp-action="ConfirmPayment" method="post" class="admin-inline-actions">
+                                                    <input type="hidden" name="invoiceId" value="@tInv.Id" />
+                                                    <select name="paymentMethod" class="form-control" style="padding:0.25rem; font-size:0.8rem; width:auto;">
+                                                        <option value="@((int)PaymentMethod.Cash)">Cash</option>
+                                                        <option value="@((int)PaymentMethod.Card)">Card</option>
+                                                        <option value="@((int)PaymentMethod.MobileMoney)">MobileMoney</option>
+                                                    </select>
+                                                    <button type="submit" class="btn btn-success btn-sm">@Loc["MarkPaidBtn"]</button>
+                                                </form>
+                                            </td>
+                                        }
+                                        else
+                                        {
+                                            <td colspan="2">
+                                                <form asp-action="CreateConsultationInvoice" method="post" class="admin-inline-actions">
+                                                    <input type="hidden" name="ticketId" value="@t.Id" />
+                                                    <input name="amount" type="number" step="0.01" min="1" class="form-control" style="max-width:120px; padding:0.25rem;" value="@(Model.DefaultConsultationFee.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))" required />
+                                                    <button type="submit" class="btn btn-primary btn-sm">@Loc["CreateInvoiceBtnShort"]</button>
+                                                </form>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 2: Create Billing Invoice -->
+        <section class="admin-panel" data-panel="fin-create">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">➕</span>
+                    <div>
+                        <h2>@Loc["CreateInvoiceTitle"]</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="CreateInvoice" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>🧾 @Loc["CreateInvoiceTitle"]</span>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["Patient"]</th>
+                                <td>
+                                    <select name="patientId" class="form-control" required>
+                                        @foreach (var p in Model.Patients)
+                                        {
+                                            <option value="@p.Id">@p.FullName (@p.MedicalRecordNumber)</option>
+                                        }
+                                    </select>
+                                </td>
+                                <th>@Loc["CategoryLabel"]</th>
+                                <td>
+                                    <select name="category" class="form-control">
+                                        <option value="@((int)InvoiceCategory.Consultation)">Consultation</option>
+                                        <option value="@((int)InvoiceCategory.Pharmacy)">Pharmacy</option>
+                                        <option value="@((int)InvoiceCategory.Laboratory)">Laboratory</option>
+                                        <option value="@((int)InvoiceCategory.Procedure)">Procedure</option>
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["AmountLabel"]</th>
+                                <td><input name="amount" type="number" step="0.01" min="1" class="form-control" required /></td>
+                                <th>@Loc["Description"]</th>
+                                <td><input name="description" class="form-control" required /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">➕ @Loc["CreateInvoiceTitle"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 3: Billing Invoices -->
+        <section class="admin-panel" data-panel="fin-invoices">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🧾</span>
+                    <div>
+                        <h2>@Loc["InvoicesTableTitle"]</h2>
+                    </div>
+                </div>
+                <span class="badge badge-normal" data-filter-count="fin-invoices-table">@Model.Invoices.Count / @Model.Invoices.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-toolbar">
+                    <input type="text" class="admin-search-input" data-table-filter="fin-invoices-table" placeholder="Quick filter invoices..." />
+                    <form asp-action="Index" method="get" class="admin-toolbar-group">
+                        <input name="search" value="@Model.Search" class="admin-search-input" placeholder="@Loc["Search"]..." />
+                        <select name="statusFilter" class="form-control" style="max-width:160px; padding:0.42rem 0.6rem; font-size:0.86rem;">
+                            <option value="">All Status</option>
+                            @foreach (InvoiceStatus st in Enum.GetValues(typeof(InvoiceStatus)))
+                            {
+                                <option value="@st" selected="@(Model.StatusFilter == st.ToString())">@st</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-accent btn-sm">@Loc["Search"]</button>
+                    </form>
+                </div>
+                <div class="admin-table-wrap scroll-y">
+                    <table id="fin-invoices-table" class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th class="admin-row-num">#</th>
+                                <th>@Loc["InvoiceNumberLabel"]</th>
+                                <th>@Loc["Patient"]</th>
+                                <th>@Loc["CategoryLabel"]</th>
+                                <th>@Loc["Description"]</th>
+                                <th>@Loc["AmountLabel"]</th>
+                                <th>@Loc["Status"]</th>
+                                <th>@Loc["Actions"]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ var fi = 1; }
+                            @foreach (var inv in Model.Invoices)
+                            {
+                                <tr>
+                                    <td class="admin-row-num">@(fi++)</td>
+                                    <td><strong>@inv.InvoiceNumber</strong></td>
+                                    <td>@inv.Patient?.FullName</td>
+                                    <td><span class="badge badge-normal">@inv.Category</span></td>
+                                    <td>@inv.Description</td>
+                                    <td><strong>@inv.Amount.ToString("0.00") ETB</strong></td>
+                                    <td>
+                                        <span class="badge @(inv.Status == InvoiceStatus.Paid ? "badge-serving" : inv.Status == InvoiceStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                            @inv.Status @(inv.PaymentMethod.HasValue ? $"({inv.PaymentMethod})" : "")
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (inv.Status == InvoiceStatus.Pending)
+                                        {
+                                            <div class="admin-inline-actions">
+                                                <form asp-action="ConfirmPayment" method="post" class="admin-inline-actions">
+                                                    <input type="hidden" name="invoiceId" value="@inv.Id" />
+                                                    <select name="paymentMethod" class="form-control" style="padding:0.2rem; font-size:0.8rem; width:auto;">
+                                                        <option value="@((int)PaymentMethod.Cash)">Cash</option>
+                                                        <option value="@((int)PaymentMethod.Card)">Card</option>
+                                                        <option value="@((int)PaymentMethod.MobileMoney)">MobileMoney</option>
+                                                        <option value="@((int)PaymentMethod.Insurance)">Insurance</option>
+                                                    </select>
+                                                    <button type="submit" class="btn btn-success btn-sm">@Loc["MarkPaidBtn"]</button>
+                                                </form>
+                                                <form asp-action="CancelInvoice" method="post" style="display:inline;">
+                                                    <input type="hidden" name="invoiceId" value="@inv.Id" />
+                                                    <button type="submit" class="btn btn-danger btn-sm">@Loc["CancelInvoiceBtn"]</button>
+                                                </form>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <small style="color:var(--muted);">@inv.ProcessedBy</small>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 4: Finance Summary -->
+        <section class="admin-panel" data-panel="fin-summary">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📊</span>
+                    <div>
+                        <h2>@Loc["FinanceTitle"] — @Loc["SummaryLabel"]</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <div class="admin-table-wrap">
+                    <table class="admin-data-table">
+                        <thead>
+                            <tr>
+                                <th>@Loc["TotalCollectedLabel"]</th>
+                                <th>@Loc["TodayCollectedLabel"]</th>
+                                <th>@Loc["PendingAmountLabel"]</th>
+                                <th>Paid Invoices</th>
+                                <th>Pending Invoices</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong>@Model.TotalCollected.ToString("0.00") ETB</strong></td>
+                                <td><strong>@Model.TodayCollected.ToString("0.00") ETB</strong></td>
+                                <td><span class="badge badge-called">@Model.PendingAmount.ToString("0.00") ETB</span></td>
+                                <td><span class="badge badge-serving">@Model.PaidCount</span></td>
+                                <td><span class="badge badge-waiting">@Model.PendingCount</span></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- PANEL 5: Notifications -->
+        <section class="admin-panel" data-panel="fin-notifications">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔔</span>
+                    <div>
+                        <h2>@Loc["MyNotificationsTitle"]</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Notifications.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TitleLabel"]</th>
+                                    <th>@Loc["MessageLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var fni = 1; }
+                                @foreach (var n in Model.Notifications)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(fni++)</td>
+                                        <td><strong>@n.GetTitle(isAm)</strong></td>
+                                        <td>@n.GetMessage(isAm)</td>
+                                        <td>@n.SentAt.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/admin-workspace.js"></script>
+}

@@ -1,0 +1,551 @@
+@model PatientPortalViewModel
+@using HospitalQueueSystem.Services
+@{
+    var isAm = Loc.IsAmharic;
+    var aheadMap = ViewBag.AheadMap as Dictionary<int, int> ?? new Dictionary<int, int>();
+}
+
+<section class="hero">
+    <h1>@Loc["NavPatient"]</h1>
+    <p>@(isAm ? "ቀጠሮ ይያዙ፣ የቀጥታ ወረፋዎን ይከታተሉ፣ ሪፈራሎችዎን፣ መድኃኒቶችዎን እና ክፍያዎችዎን በሰንጠረዥ ይመልከቱ።" : "Book appointments, track your live queue ticket, and review referrals, prescriptions, and billing invoices.")</p>
+</section>
+
+<div class="admin-workspace theme-patient" data-ws-key="patient-portal" data-default-panel="pat-book">
+    <button type="button" class="admin-mobile-toggle" aria-label="Toggle Menu">
+        <span>☰ @Loc["NavPatient"]</span>
+        <span>▾</span>
+    </button>
+
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-header">
+            <span class="admin-sidebar-badge">@(isAm ? "የታካሚ ፖርታል" : "Patient Portal")</span>
+            <h2>@Loc["NavPatient"]</h2>
+        </div>
+
+        <div class="admin-sidebar-scroll">
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">🗓️ @(isAm ? "ቀጠሮ እና ወረፋ" : "Booking & Queue")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="pat-book">
+                        <span class="admin-nav-link-label">➕ @Loc["BookAppointment"]</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-queue">
+                        <span class="admin-nav-link-label">🚦 @Loc["LookupTitle"]</span>
+                        <span class="admin-count-pill @(Model.ActiveTickets.Count > 0 ? "warn" : "")">@Model.ActiveTickets.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-appointments">
+                        <span class="admin-nav-link-label">📅 @Loc["TodayAppointments"]</span>
+                        <span class="admin-count-pill">@Model.Appointments.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="admin-nav-group open">
+                <button type="button" class="admin-nav-group-btn" aria-expanded="true">
+                    <span class="admin-nav-group-title">📁 @(isAm ? "የጤና መዝገቤ" : "My Records")</span>
+                    <span class="admin-nav-chevron">▾</span>
+                </button>
+                <div class="admin-nav-submenu">
+                    <button type="button" class="admin-nav-link" data-panel="pat-referrals">
+                        <span class="admin-nav-link-label">🔁 @Loc["MyReferralsTitle"]</span>
+                        <span class="admin-count-pill">@Model.Referrals.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-prescriptions">
+                        <span class="admin-nav-link-label">💊 @Loc["MyPrescriptionsTitle"]</span>
+                        <span class="admin-count-pill">@Model.Prescriptions.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-invoices">
+                        <span class="admin-nav-link-label">💳 @Loc["MyInvoicesTitle"]</span>
+                        <span class="admin-count-pill">@Model.Invoices.Count</span>
+                    </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-notifications">
+                        <span class="admin-nav-link-label">🔔 @Loc["MyNotificationsTitle"]</span>
+                        <span class="admin-count-pill">@Model.Notifications.Count</span>
+                    </button>
+                </div>
+            </div>
+
+            <button type="button" class="admin-nav-link" data-panel="__all__" style="border:1px dashed var(--border); background:var(--surface-alt);">
+                <span class="admin-nav-link-label">📑 @(isAm ? "ሁሉንም በአንድ ገጽ አሳይ" : "Show All Tables")</span>
+            </button>
+        </div>
+
+        <div class="admin-sidebar-footer">
+            <button type="button" data-ws-expand-all>▾ @(isAm ? "ክፈት" : "Expand")</button>
+            <button type="button" data-ws-collapse-all>▴ @(isAm ? "ዝጋ" : "Collapse")</button>
+        </div>
+    </aside>
+
+    <div class="admin-main">
+        <div class="admin-kpi-strip">
+            <button type="button" class="admin-kpi-card" data-panel="pat-queue">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🚦</span></div>
+                <div class="admin-kpi-value">@Model.ActiveTickets.Count</div>
+                <div class="admin-kpi-label">@Loc["ActiveQueue"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="pat-appointments">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">📅</span></div>
+                <div class="admin-kpi-value">@Model.Appointments.Count</div>
+                <div class="admin-kpi-label">@Loc["TodayAppointments"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="pat-referrals">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">🔁</span></div>
+                <div class="admin-kpi-value">@Model.Referrals.Count</div>
+                <div class="admin-kpi-label">@Loc["MyReferralsTitle"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="pat-prescriptions">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">💊</span></div>
+                <div class="admin-kpi-value">@Model.Prescriptions.Count</div>
+                <div class="admin-kpi-label">@Loc["MyPrescriptionsTitle"]</div>
+            </button>
+            <button type="button" class="admin-kpi-card" data-panel="pat-invoices">
+                <div class="admin-kpi-top"><span class="admin-kpi-icon">💳</span></div>
+                <div class="admin-kpi-value">@Model.Invoices.Count</div>
+                <div class="admin-kpi-label">@Loc["MyInvoicesTitle"]</div>
+            </button>
+        </div>
+
+        <!-- PANEL 1: Book Appointment -->
+        <section class="admin-panel" data-panel="pat-book">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">➕</span>
+                    <div>
+                        <h2>@Loc["BookAppointment"]</h2>
+                        <p class="admin-panel-sub">@(isAm ? "የሚፈልጉትን የህክምና ክፍል፣ ሐኪም፣ ቀን እና ሰዓት ይምረጡ።" : "Choose department, doctor, date, time slot, and visit coverage.")</p>
+                    </div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                <form asp-action="Book" method="post" class="admin-form-card">
+                    <div class="admin-form-card-head">
+                        <span>🗓️ @Loc["BookAppointment"]</span>
+                        <a href="#pat-appointments" class="btn btn-outline btn-sm" data-jump-panel="pat-appointments">View My Appointments →</a>
+                    </div>
+                    <table class="admin-form-table">
+                        <tbody>
+                            <tr>
+                                <th>@Loc["FullName"]</th>
+                                <td><input asp-for="BookingInput.FullName" class="form-control" readonly required /></td>
+                                <th>@Loc["PhoneNumber"]</th>
+                                <td><input asp-for="BookingInput.PhoneNumber" class="form-control" readonly required /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["EmailOptional"]</th>
+                                <td colspan="3"><input asp-for="BookingInput.Email" type="email" class="form-control" readonly /></td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["Department"]</th>
+                                <td>
+                                    <select asp-for="BookingInput.DepartmentId" id="dept-select" class="form-control" required>
+                                        @foreach (var dept in Model.Departments)
+                                        {
+                                            <option value="@dept.Id">@dept.GetName(isAm)</option>
+                                        }
+                                    </select>
+                                </td>
+                                <th>@Loc["Doctor"]</th>
+                                <td>
+                                    <select asp-for="BookingInput.DoctorId" id="doctor-select" class="form-control" required>
+                                        @foreach (var doc in Model.Doctors)
+                                        {
+                                            <option value="@doc.Id" data-dept="@doc.DepartmentId">@doc.GetName(isAm) (@doc.RoomNumber)</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["AppointmentDate"]</th>
+                                <td><input asp-for="BookingInput.AppointmentDate" type="date" class="form-control" required /></td>
+                                <th>@Loc["TimeSlot"]</th>
+                                <td>
+                                    <select asp-for="BookingInput.TimeSlot" class="form-control" required>
+                                        @foreach (var slot in AppointmentService.DefaultTimeSlots)
+                                        {
+                                            <option value="@slot">@slot</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th>@Loc["CoverageLabel"]</th>
+                                <td>
+                                    <select asp-for="BookingInput.CoverageType" class="form-control" required>
+                                        <option value="@((int)CoverageType.WithPayment)">@Loc["CoverageWithPayment"]</option>
+                                        <option value="@((int)CoverageType.FreeInsurance)">@Loc["CoverageFreeInsurance"]</option>
+                                    </select>
+                                </td>
+                                <th>@Loc["Reason"]</th>
+                                <td><input asp-for="BookingInput.Reason" class="form-control" /></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="admin-form-submit-row">
+                        <button type="submit" class="btn btn-primary">✓ @Loc["SubmitBooking"]</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- PANEL 2: Live Queue Status -->
+        <section class="admin-panel" data-panel="pat-queue">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🚦</span>
+                    <div><h2>@Loc["LookupTitle"]</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.ActiveTickets.Count > 0)
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TicketNo"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["Room"]</th>
+                                    <th>@Loc["PatientsAhead"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var qi = 1; }
+                                @foreach (var t in Model.ActiveTickets)
+                                {
+                                    var ahead = aheadMap.TryGetValue(t.Id, out var c) ? c : 0;
+                                    <tr>
+                                        <td class="admin-row-num">@(qi++)</td>
+                                        <td><strong>@t.TicketNumber</strong></td>
+                                        <td>@t.Doctor?.GetName(isAm)</td>
+                                        <td><span class="badge badge-normal">@t.RoomNumber</span></td>
+                                        <td><strong>@ahead</strong></td>
+                                        <td>
+                                            <span class="badge @(t.Status == QueueStatus.Called ? "badge-called" : t.Status == QueueStatus.InConsultation ? "badge-serving" : "badge-waiting")">
+                                                @Loc.QueueStatusText(t.Status)
+                                            </span>
+                                            <span class="badge badge-normal">@Loc.CoverageText(t.CoverageType)</span>
+                                            @if (t.Status == QueueStatus.AwaitingPayment)
+                                            {
+                                                <div class="admin-cell-sub">@Loc["PayAtFinanceNotice"]</div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="admin-empty-state">@Loc["NoActiveServing"]</div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 3: My Appointments -->
+        <section class="admin-panel" data-panel="pat-appointments">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">📅</span>
+                    <div><h2>@Loc["TodayAppointments"]</h2></div>
+                </div>
+                <span class="badge badge-normal">@Model.Appointments.Count</span>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Appointments.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["Department"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["DateTime"]</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@Loc["Actions"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ai = 1; }
+                                @foreach (var apt in Model.Appointments)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ai++)</td>
+                                        <td><strong>@apt.ReferenceCode</strong></td>
+                                        <td>@apt.Department?.GetName(isAm)</td>
+                                        <td>@apt.Doctor?.GetName(isAm)</td>
+                                        <td>@apt.AppointmentDate.ToString("yyyy-MM-dd") @apt.TimeSlot</td>
+                                        <td><span class="badge badge-normal">@Loc.StatusText(apt.Status)</span></td>
+                                        <td>
+                                            @if (apt.Status == AppointmentStatus.Booked)
+                                            {
+                                                <div class="admin-inline-actions">
+                                                    <form asp-action="Cancel" method="post" style="display:inline;">
+                                                        <input type="hidden" name="id" value="@apt.Id" />
+                                                        <button type="submit" class="btn btn-danger btn-sm">@Loc["Cancel"]</button>
+                                                    </form>
+                                                    <form asp-action="Reschedule" method="post" class="admin-inline-actions">
+                                                        <input type="hidden" name="id" value="@apt.Id" />
+                                                        <input type="date" name="newDate" value="@apt.AppointmentDate.ToString("yyyy-MM-dd")" class="form-control" style="padding: 0.2rem 0.35rem; font-size: 0.8rem; width:auto;" required />
+                                                        <select name="newSlot" class="form-control" style="padding: 0.2rem 0.35rem; font-size: 0.8rem; width:auto;">
+                                                            @foreach (var slot in AppointmentService.DefaultTimeSlots)
+                                                            {
+                                                                <option value="@slot">@slot</option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-outline btn-sm">@Loc["Reschedule"]</button>
+                                                    </form>
+                                                </div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 4: My Referrals -->
+        <section class="admin-panel" data-panel="pat-referrals">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔁</span>
+                    <div><h2>@Loc["MyReferralsTitle"]</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Referrals.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["ReferralTypeLabel"]</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["ReferralTargetFacility"]</th>
+                                    <th>@Loc["Reason"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ri = 1; }
+                                @foreach (var r in Model.Referrals)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ri++)</td>
+                                        <td><strong>@r.ReferenceCode</strong></td>
+                                        <td>@Loc.ReferralTypeText(r.ReferralType)</td>
+                                        <td>@r.FromDoctor?.GetName(isAm)</td>
+                                        <td>@(r.ToDoctor?.GetName(isAm) ?? r.TargetFacilityOrSpecialty)</td>
+                                        <td>@r.Reason</td>
+                                        <td>
+                                            <span class="badge @(r.Status == ReferralStatus.Approved ? "badge-serving" : r.Status == ReferralStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                                @Loc.ReferralStatusText(r.Status)
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 5: My Prescriptions -->
+        <section class="admin-panel" data-panel="pat-prescriptions">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">💊</span>
+                    <div><h2>@Loc["MyPrescriptionsTitle"]</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Prescriptions.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["Reference"]</th>
+                                    <th>@Loc["MedicationLabel"]</th>
+                                    <th>@Loc["QuantityLabel"]</th>
+                                    <th>@Loc["DosageLabel"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var rxi = 1; }
+                                @foreach (var rx in Model.Prescriptions)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(rxi++)</td>
+                                        <td><strong>@rx.PrescriptionCode</strong></td>
+                                        <td>@rx.Medication?.GetName(isAm)</td>
+                                        <td>@rx.Quantity</td>
+                                        <td>@rx.Dosage</td>
+                                        <td>
+                                            <span class="badge @(rx.Status == PrescriptionStatus.Dispensed ? "badge-serving" : rx.Status == PrescriptionStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                                @rx.Status
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 6: My Invoices -->
+        <section class="admin-panel" data-panel="pat-invoices">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">💳</span>
+                    <div><h2>@Loc["MyInvoicesTitle"]</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Invoices.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["InvoiceNumberLabel"]</th>
+                                    <th>@Loc["CategoryLabel"]</th>
+                                    <th>@Loc["Description"]</th>
+                                    <th>@Loc["AmountLabel"]</th>
+                                    <th>@Loc["Status"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var invi = 1; }
+                                @foreach (var inv in Model.Invoices)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(invi++)</td>
+                                        <td><strong>@inv.InvoiceNumber</strong></td>
+                                        <td>@inv.Category</td>
+                                        <td>@inv.Description</td>
+                                        <td><strong>@inv.Amount.ToString("0.00") ETB</strong></td>
+                                        <td>
+                                            <span class="badge @(inv.Status == InvoiceStatus.Paid ? "badge-serving" : inv.Status == InvoiceStatus.Cancelled ? "badge-cancelled" : "badge-called")">
+                                                @inv.Status
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <!-- PANEL 7: My Notifications -->
+        <section class="admin-panel" data-panel="pat-notifications">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🔔</span>
+                    <div><h2>@Loc["MyNotificationsTitle"]</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.Notifications.Count == 0)
+                {
+                    <div class="admin-empty-state">@Loc["NoRecordsFound"]</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@Loc["TitleLabel"]</th>
+                                    <th>@Loc["MessageLabel"]</th>
+                                    <th>@Loc["Time"]</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var ni = 1; }
+                                @foreach (var n in Model.Notifications)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(ni++)</td>
+                                        <td><strong>@n.GetTitle(isAm)</strong></td>
+                                        <td>@n.GetMessage(isAm)</td>
+                                        <td>@n.SentAt.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/js/admin-workspace.js"></script>
+<script>
+    const deptSelect = document.getElementById("dept-select");
+    const docSelect = document.getElementById("doctor-select");
+
+    function filterDoctorsByDepartment() {
+        if (!deptSelect || !docSelect) return;
+        const deptId = deptSelect.value;
+        let firstVisible = null;
+        Array.from(docSelect.options).forEach(opt => {
+            const match = opt.dataset.dept === deptId;
+            opt.hidden = !match;
+            opt.disabled = !match;
+            if (match && !firstVisible) firstVisible = opt;
+        });
+        if (firstVisible) docSelect.value = firstVisible.value;
+    }
+
+    if (deptSelect) {
+        deptSelect.addEventListener("change", filterDoctorsByDepartment);
+        filterDoctorsByDepartment();
+    }
+
+    window.onHospitalQueueUpdated = function () {
+        const activeTag = document.activeElement?.tagName?.toUpperCase();
+        if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+        setTimeout(() => location.reload(), 1200);
+    };
+</script>
+}

@@ -1,0 +1,234 @@
+@model ServicesViewModel
+@{
+    var isAm = Loc.IsAmharic;
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var isPatient = User.IsInRole("Patient");
+
+    var coreServices = new (string Slug, string TitleAm, string DescAm, string TitleEn, string DescEn)[]
+    {
+        ("opd", "የተመላላሽ ታካሚ እንክብካቤ", "አጠቃላይ ምክክር፣ የመከላከያ ሕክምና፣ ቀላል ቀዶ ጥገና፣ ክትባቶች።", "Outpatient Care", "General consultations, preventive medicine, minor procedures, immunizations."),
+        ("emergency", "የአደጋ ጊዜ አገልግሎቶች", "24/7 የድንገተኛ ጊዜ እንክብካቤ፣ የጉዳት ማረጋጊያ፣ የክትትል ምርመራ፣ የአምቡላንስ አገልግሎቶች።", "Emergency Services", "24/7 emergency care, trauma stabilization, monitoring, ambulance services."),
+        ("internal-medicine", "የውስጥ ሕክምና", "የልብና የደም ሥር (cardiology)፣ የስኳር በሽታ፣ ተላላፊ በሽታዎች፣ የሳንባ ምች፣ የነርቭ ሕክምና።", "Internal Medicine", "Cardiology, diabetes, infectious diseases, respiratory, and general internal care."),
+        ("surgery", "የቀዶ ጥገና አገልግሎቶች", "አጠቃላይ፣ የአጥንት ህክምና፣ የነርቭ ቀዶ ጥገና፣ የዩሮሎጂ፣ የአሰቃቂ ቀዶ ጥገና።", "Surgical Services", "General, orthopedic, neurosurgery, urology, and trauma surgery."),
+        ("mch", "የእናቶች እና የህፃናት ጤና (MCH)", "የቅድመ ወሊድ እና የድህረ ወሊድ እንክብካቤ፣ የወሊድ ጊዜ፣ የ NICU፣ የህፃናት ድንገተኛ አደጋዎች።", "Maternity & Child Health (MCH)", "Antenatal and postnatal care, labor & delivery, NICU, pediatric emergencies."),
+        ("diagnostics", "የምርመራ ምርመራዎች እና ምስል", "የላብራቶሪ አገልግሎቶች፣ የሲቲ ስካን፣ አልትራሳውንድ፣ ኤክስሬይ፣ ኢንዶስኮፒ።", "Diagnostics & Imaging", "Laboratory services, CT scan, Ultrasound, X-ray, and Endoscopy."),
+        ("dental", "የጥርስ እና የአፍ ጤና", "ማውጣት፣ ማጽዳት፣ መሙላት፣ የጥርስ ህክምና እና የአፍ ንፅህና።", "Dental & Oral Health", "Extraction, scaling, filling, decay treatment, and complete oral hygiene."),
+        ("physiotherapy", "ማገገሚያ እና ፊዚዮቴራፒ", "ከቀዶ ጥገና በኋላ የማገገሚያ፣ የስትሮክ ማገገም፣ የእግር ጉዞ ስልጠና፣ የህመም ማስታገሻ።", "Rehabilitation & Physiotherapy", "Post-operative rehabilitation, stroke recovery, gait training, pain relief."),
+        ("psychiatry", "የሥነ-አእምሮ ሐኪም እና የአእምሮ ጤና", "የአእምሮ ህክምና፣ የምክር አገልግሎት፣ ቴራፒ፣ የሱስ ድጋፍ።", "Psychiatry & Mental Health", "Psychiatric care, counseling, therapy, and addiction support."),
+        ("dermatology", "የቆዳ ህክምና", "ለቆዳ በሽታዎች፣ ለመዋቢያዎች እና ለመከላከል ባለሙያ የቆዳ እንክብካቤ።", "Dermatology", "Expert skin care for dermatologic conditions, cosmetic, and preventive care."),
+        ("ent", "ENT (ጆሮ፣ አፍንጫ እና ጉሮሮ)", "የመስማት፣ የሳይነስ፣ የጉሮሮ እና ተዛማጅ ቀዶ ጥገናዎችን መንከባከብ።", "ENT (Ear, Nose & Throat)", "Hearing, sinus, throat evaluation, and specialized ENT surgeries."),
+        ("ophthalmology", "የዓይን ህክምና", "የዓይን ህክምና፣ የዓይን ሞራ ግርዶሽ፣ የግላኮማ እና የዓይን ቀዶ ጥገና።", "Ophthalmology", "Eye exams, cataract, glaucoma management, and ophthalmic care."),
+        ("nutrition", "የተመጣጠነ ምግብ", "ለጤና እና ለማገገም የአመጋገብ እና የስነ-ምግብ ምክር።", "Nutrition Services", "Clinical nutrition and dietary counseling for health and recovery."),
+        ("public-health", "የአካባቢ እና የህዝብ ጤና", "የመከላከያ፣ የንፅህና እና የጤና ትምህርት ፕሮግራሞች።", "Environmental & Public Health", "Prevention, sanitation, disease surveillance, and health education."),
+        ("admin", "የአስተዳደር አገልግሎት", "ለሪከርዶች፣ ለሂሳብ አከፋፈል እና ለታካሚ አስተዳደር ድጋፍ።", "Administrative Services", "Medical records, billing coordination, and patient administration support."),
+        ("neurology", "የነርቭ ሕክምና", "ለስትሮክ፣ ለሚጥል በሽታ፣ ለራስ ምታት እና ለነርቭ መታወክ ልዩ እንክብካቤ።", "Neurology", "Specialized care for stroke, epilepsy, migraines, and nerve disorders."),
+        ("neurosurgery", "የነርቭ ቀዶ ጥገና", "ለጭንቅላት ጉዳቶች፣ ለአእምሮ ዕጢዎች እና ለአከርካሪ ችግሮች የላቀ ቀዶ ጥገና።", "Neurosurgery", "Advanced surgery for head trauma, brain tumors, and spine disorders."),
+        ("obgyn", "የፅንስና የማህፀን ሕክምና (OB/GYN)", "የሴቶችን ጤና፣ እርግዝና እና የካንሰር አጠቃላይ ምርመራ።", "Obstetrics & Gynecology (OB/GYN)", "Comprehensive women's health, pregnancy care, and gynecological screening."),
+        ("pediatrics", "የሕፃናት ሕክምና እና ኒዮናቶሎጂ", "የሕፃናት እና የአራስ ሕፃናት እንክብካቤ ከክትባት እና ከ NICU ጋር።", "Pediatrics & Neonatology", "Infant, child, and neonatal intensive care with routine vaccination."),
+        ("hiv-tb", "የኤችአይቪ እና የቲዩበርክሎሲስ አገልግሎቶች", "የኤችአይቪ/ኤድስ እና የቲቢ ምርመራ፣ ሕክምና እና መከላከል።", "HIV & Tuberculosis Services", "Confidential testing, ART, TB screening, treatment, and prevention.")
+    };
+}
+
+<section class="hero">
+    <div class="breadcrumb-bar">
+        <a asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
+        <span>»</span>
+        <span>@Loc["NavServices"]</span>
+    </div>
+    <h1>@(isAm ? "በ EGH አጠቃላይ የሕክምና አገልግሎቶች" : "Comprehensive Medical Services at EGH")</h1>
+    <p>
+        @(isAm
+            ? "ከ2023 ጀምሮ የእንጂባራ አጠቃላይ ሆስፒታል በታካሚ ላይ ያተኮረ እንክብካቤን ሙሉ ክሊኒካዊ፣ የምርመራ እና የድንገተኛ ጊዜ አገልግሎቶችን በመስጠት ሲያቀርብ ቆይቷል። ከታካሚዎች ምክር ጀምሮ እስከ የላቀ የቀዶ ጥገና እና የምስል ስራ ድረስ፣ ቁርጠኛ ቡድናችን ለእያንዳንዱ ታካሚ ጥራት ያለው የጤና እንክብካቤ ያረጋግጣል።"
+            : "Since 2023, Injibara General Hospital (EGH) has delivered patient-centered care with full clinical, diagnostic, and emergency services. From outpatient consultations to advanced surgery and imaging, our dedicated team ensures high-quality healthcare for every patient.")
+    </p>
+    <div class="hero-cta-row">
+        <a asp-controller="Home" asp-action="Departments" class="btn btn-hero-light">@(isAm ? "ክፍሎችን ይጎብኙ" : "Visit Departments")</a>
+        @if (isPatient)
+        {
+            <a asp-controller="Patient" asp-action="Index" class="btn btn-accent">@(isAm ? "ቀጠሮ ያስይዙ" : "Book Appointment")</a>
+        }
+        else if (!isAuth)
+        {
+            <a asp-controller="Account" asp-action="Login" class="btn btn-accent">@(isAm ? "ቀጠሮ ያስይዙ" : "Book Appointment")</a>
+        }
+        <a asp-controller="Home" asp-action="Contact" class="btn btn-hero-outline">@(isAm ? "ይደውሉልን" : "Call Us")</a>
+    </div>
+</section>
+
+<!-- Core Services Directory Table -->
+<section class="card" style="margin-bottom: 1.5rem;">
+    <h2>@(isAm ? "ዋና አገልግሎቶቻችን" : "Our Core Services")</h2>
+    <p style="color: var(--muted); margin-top: 0;">
+        @(isAm
+            ? "በእንጂባራ አጠቃላይ ሆስፒታል ከድንገተኛ ጊዜ ድጋፍ እና የተመላላሽ ህክምና ጀምሮ እስከ የላቀ ምርመራ እና ቀዶ ጥገና ድረስ የተለያዩ የጤና አጠባበቅ አገልግሎቶችን እንሰጣለን። ዋና ዋና የእንክብካቤ መስጫ ቦታዎቻችንን ከዚህ በታች ያስሱ።"
+            : "At Injibara General Hospital, we provide comprehensive healthcare from 24/7 emergency response and outpatient clinics to advanced diagnostics and surgery. Explore our core services below.")
+    </p>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>@Loc["NavServices"]</th>
+                    <th>@Loc["Description"]</th>
+                    <th>@Loc["Actions"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @for (int i = 0; i < coreServices.Length; i++)
+                {
+                    var svc = coreServices[i];
+                    <tr>
+                        <td><strong>@(i + 1)</strong></td>
+                        <td><strong>@(isAm ? svc.TitleAm : svc.TitleEn)</strong></td>
+                        <td>@(isAm ? svc.DescAm : svc.DescEn)</td>
+                        <td>
+                            <a asp-controller="Home" asp-action="Departments" asp-route-dept="@svc.Slug" class="btn btn-outline btn-sm">
+                                @(isAm ? "ክፍሉን ይመልከቱ" : "View Department")
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Book CTA Banner -->
+<section class="card" style="margin-bottom: 1.5rem; background: #0D3465; color: #ffffff;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+        <div>
+            <h2 style="color:#ffffff; margin-bottom:0.25rem;">@(isAm ? "ዛሬ ቀጠሮዎን ያስይዙ" : "Book Your Appointment Today")</h2>
+            <p style="margin:0; color:#cbd5e1;">@(isAm ? "ዶክተሮቻችን ለፍላጎቶችዎ የሚስማማ፣ ለዓለም አቀፍ ደረጃውን የጠበቀ የጤና እንክብካቤ ለማቅረብ ዝግጁ ናቸው።" : "Our doctors are ready to provide world-class healthcare tailored to your needs.")</p>
+        </div>
+        <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+            <a asp-controller="@(isPatient ? "Patient" : "Account")" asp-action="@(isPatient ? "Index" : "Login")" class="btn btn-hero-light">
+                @(isAm ? "ቀጠሮ ያስይዙ" : "Book Appointment")
+            </a>
+            <a asp-controller="Home" asp-action="Contact" class="btn btn-accent">
+                @(isAm ? "ይደውሉልን (+25111-6670995)" : "Call Us (+25111-6670995)")
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- Live Doctors & Holidays & Pharmacy Tables -->
+<section class="grid-2">
+    <div class="card">
+        <h2>@Loc["DoctorDirectoryAndSchedules"]</h2>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>@Loc["Doctor"]</th>
+                        <th>@Loc["Department"]</th>
+                        <th>@Loc["Room"]</th>
+                        <th>@Loc["Status"]</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var doc in Model.Doctors)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@doc.GetName(isAm)</strong>
+                                <div style="font-size: 0.8rem; color: var(--muted);">@doc.GetSpecialty(isAm)</div>
+                            </td>
+                            <td>@doc.Department?.GetName(isAm)</td>
+                            <td>@doc.RoomNumber</td>
+                            <td>
+                                @if (doc.IsOnLeave)
+                                {
+                                    <span class="badge badge-called">@Loc["OnLeave"]</span>
+                                }
+                                else if (doc.IsAvailable)
+                                {
+                                    <span class="badge badge-serving">@Loc["Available"]</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-cancelled">@Loc["Unavailable"]</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>@Loc["UpcomingHolidaysTitle"] & @Loc["QueuePolicySummary"]</h2>
+        @if (Model.UpcomingHolidays.Count > 0)
+        {
+            <div class="table-responsive" style="margin-bottom: 1rem;">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>@Loc["AppointmentDate"]</th>
+                            <th>@Loc["HolidayName"]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var h in Model.UpcomingHolidays)
+                        {
+                            <tr>
+                                <td><strong>@h.HolidayDate.ToString("yyyy-MM-dd")</strong></td>
+                                <td>@h.GetName(isAm)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <div class="table-responsive">
+            <table>
+                <tbody>
+                    <tr>
+                        <td><strong>@Loc["WalkInsAllowed"]</strong></td>
+                        <td>@(Model.Settings.AllowWalkIns ? Loc["YesLabel"] : Loc["NoLabel"])</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@Loc["NoShowTimeoutLabel"]</strong></td>
+                        <td>@Model.Settings.NoShowTimeoutMinutes min</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@Loc["SlotDurationLabel"]</strong></td>
+                        <td>@Model.Settings.DefaultSlotDurationMinutes min</td>
+                    </tr>
+                    <tr>
+                        <td><strong>@Loc["ConsultationFeeLabel"]</strong></td>
+                        <td>@Model.Settings.DefaultConsultationFee.ToString("0.00") ETB</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="card">
+    <h2>@Loc["MedicationCatalogTitle"] & @Loc["FinanceTitle"]</h2>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>Code</th>
+                    <th>@Loc["MedicationLabel"]</th>
+                    <th>@Loc["UnitPriceLabel"]</th>
+                    <th>@Loc["Status"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var med in Model.AvailableMedications)
+                {
+                    <tr>
+                        <td><span class="badge badge-normal">@med.Code</span></td>
+                        <td><strong>@med.GetName(isAm)</strong> <small style="color:var(--muted);">(@med.Unit)</small></td>
+                        <td>@med.UnitPrice.ToString("0.00") ETB</td>
+                        <td><span class="badge badge-serving">@Loc["Available"]</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

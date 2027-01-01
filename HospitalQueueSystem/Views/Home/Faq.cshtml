@@ -1,0 +1,38 @@
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="hero">
+    <h1>@Loc["FaqHeroTitle"]</h1>
+    <p>@Loc["FaqHeroSubtitle"]</p>
+</section>
+
+<section class="grid-2">
+    <div class="card">
+        <h3>@(isAm ? "1. እንዴት መመዝገብ እና ቀጠሮ መያዝ እችላለሁ?" : "1. How do I register and book an appointment?")</h3>
+        <p>@(isAm
+            ? "ከላይ ወይም ከግርጌ የሚገኘውን 'ምዝገባ' የሚለውን በመጫን የታካሚ መለያ ይፍጠሩ። ከገቡ በኋላ በቀጥታ ወደ የታካሚ ክፍል ተወስደው ክፍል፣ ሐኪም እና ሰዓት መምረጥ ይችላሉ።"
+            : "Click Registration in the header or footer to create a patient account. After signing in, you are redirected to your Patient Portal where you can choose a department, doctor, date, and time slot.")</p>
+    </div>
+
+    <div class="card">
+        <h3>@(isAm ? "2. የመግቢያ (Login) ሚና መሰረት ያደረገ መዳረሻ እንዴት ይሰራል?" : "2. How does role-based login work?")</h3>
+        <p>@(isAm
+            ? "እያንዳንዱ ተጠቃሚ በኢሜይሉ እና በይለፍ ቃሉ ሲገባ ስርዓቱ በሚናው መሰረት (ታካሚ፣ ሐኪም፣ መቀበያ፣ ኦፕሬሽን አድሚን፣ ድጋፍ አድሚን፣ ሱፐር አድሚን ወይም ዋና ስራ አስኪያጅ) ወደ ራሱ ዳሽቦርድ ብቻ ይመራዋል።"
+            : "When you sign in, the system automatically redirects you to your role's dedicated dashboard and restricts header navigation and data strictly to your own permissions.")</p>
+    </div>
+
+    <div class="card">
+        <h3>@(isAm ? "3. የቀጥታ ወረፋ ማሳያ (Live Display) ምንድን ነው?" : "3. What is the Live Display board?")</h3>
+        <p>@(isAm
+            ? "በመጠበቂያ አዳራሽ ውስጥ አሁን እየተጠሩ ያሉ የትኬት ቁጥሮችን እና ክፍሎችን ያለ ግላዊ መረጃ በድምጽና በምስል የሚያሳይ ሰሌዳ ነው።"
+            : "The Live Display shows currently called ticket numbers and consultation room numbers in real time without exposing private patient names or contact details.")</p>
+    </div>
+
+    <div class="card">
+        <h3>@(isAm ? "4. የሐኪም ሪፈራል እንዴት ይሰራል?" : "4. How do patient referrals work?")</h3>
+        <p>@(isAm
+            ? "ሐኪሙ ሪፈራል (ወደ ሌላ ሐኪም፣ ስፔሻሊስት፣ ሆስፒታል ወይም ላብራቶሪ) ይፈጥራል፤ ኦፕሬሽን አድሚን ያጸድቀዋል ወይም ይሰርዘዋል፤ ታካሚውም ማሳወቂያ ይደርሰዋል።"
+            : "Doctors create referrals (Internal Doctor, Specialist, External Hospital, or Laboratory). Operations Admin reviews and approves/cancels them, and patients automatically receive status updates.")</p>
+    </div>
+</section>

@@ -1,0 +1,291 @@
+@using System.Security.Claims
+@inject HospitalQueueSystem.Data.ApplicationDbContext Db
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "Home";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var isAm = Loc.IsAmharic;
+    var isAuthenticated = User.Identity?.IsAuthenticated == true;
+    var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "";
+    var sysSettings = Db.SystemSettings.FirstOrDefault();
+    var maintenance = sysSettings?.MaintenanceMode ?? false;
+    var logoUrl = !string.IsNullOrWhiteSpace(sysSettings?.LogoPath) ? sysSettings.LogoPath : Url.Content("~/images/hospital-logo.svg");
+    var headerTitle = isAm
+        ? (!string.IsNullOrWhiteSpace(sysSettings?.HospitalNameAm) ? sysSettings.HospitalNameAm : Loc["HospitalBrand"])
+        : (!string.IsNullOrWhiteSpace(sysSettings?.HospitalNameEn) ? sysSettings.HospitalNameEn : Loc["HospitalBrand"]);
+}
+<!DOCTYPE html>
+<html lang="@Loc.CurrentLang">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@Loc["AppTitle"]</title>
+    <link rel="stylesheet" href="~/css/site.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand-group">
+            <a asp-controller="Home" asp-action="Index" class="brand-logo-slot" title="@headerTitle">
+                <img src="@logoUrl" alt="Hospital Logo" class="brand-logo-img" />
+            </a>
+            <a asp-controller="Home" asp-action="Index" class="brand-marquee-link">
+                <div class="brand-marquee">
+                    <span class="brand-marquee-text">@headerTitle</span>
+                </div>
+            </a>
+        </div>
+
+        <nav class="nav-links">
+            <a class="@(currentController == "Home" && currentAction == "Index" ? "active" : "")"
+               asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
+
+            <a class="@(currentController == "Home" && currentAction == "About" ? "active" : "")"
+               asp-controller="Home" asp-action="About">@Loc["NavAbout"]</a>
+
+            <a class="@(currentController == "Home" && currentAction == "Services" ? "active" : "")"
+               asp-controller="Home" asp-action="Services">@Loc["NavServices"]</a>
+
+            <a class="@(currentController == "Home" && currentAction == "Departments" ? "active" : "")"
+               asp-controller="Home" asp-action="Departments">@Loc["NavDepartments"]</a>
+
+            @if (!isAuthenticated)
+            {
+                <a class="@(currentController == "Account" && currentAction == "Login" ? "active" : "")"
+                   asp-controller="Account" asp-action="Login">@Loc["NavLogin"]</a>
+
+                <a class="@(currentController == "Account" && currentAction == "Register" ? "active" : "")"
+                   asp-controller="Account" asp-action="Register">@Loc["NavRegister"]</a>
+            }
+            else
+            {
+                @switch (userRole)
+                {
+                    case "Patient":
+                        <a class="@(currentController == "Patient" ? "active" : "")"
+                           asp-controller="Patient" asp-action="Index">@Loc["NavPatient"]</a>
+                        break;
+                    case "Doctor":
+                        <a class="@(currentController == "Doctor" ? "active" : "")"
+                           asp-controller="Doctor" asp-action="Index">@Loc["NavDoctor"]</a>
+                        break;
+                    case "Receptionist":
+                        <a class="@(currentController == "Receptionist" ? "active" : "")"
+                           asp-controller="Receptionist" asp-action="Index">@Loc["NavReceptionist"]</a>
+                        break;
+                    case "OperationsAdmin":
+                        <a class="@(currentController == "OperationsAdmin" ? "active" : "")"
+                           asp-controller="OperationsAdmin" asp-action="Index">@Loc["NavOperationsAdmin"]</a>
+                        break;
+                    case "SupportAdmin":
+                        <a class="@(currentController == "SupportAdmin" ? "active" : "")"
+                           asp-controller="SupportAdmin" asp-action="Index">@Loc["NavSupportAdmin"]</a>
+                        break;
+                    case "SuperAdmin":
+                        <a class="@(currentController == "SuperAdmin" ? "active" : "")"
+                           asp-controller="SuperAdmin" asp-action="Index">@Loc["NavSuperAdmin"]</a>
+                        break;
+                    case "FinanceOfficer":
+                        <a class="@(currentController == "Finance" ? "active" : "")"
+                           asp-controller="Finance" asp-action="Index">@Loc["NavFinance"]</a>
+                        break;
+                    case "Pharmacist":
+                        <a class="@(currentController == "Pharmacy" ? "active" : "")"
+                           asp-controller="Pharmacy" asp-action="Index">@Loc["NavPharmacy"]</a>
+                        break;
+                    case "LabTechnician":
+                        <a class="@(currentController == "Laboratory" ? "active" : "")"
+                           asp-controller="Laboratory" asp-action="Index">@Loc["NavLaboratory"]</a>
+                        break;
+                }
+            }
+
+            <a class="@(currentController == "Home" && currentAction == "Contact" ? "active" : "")"
+               asp-controller="Home" asp-action="Contact">@Loc["NavContact"]</a>
+        </nav>
+
+        <div class="topbar-right">
+            @if (isAuthenticated)
+            {
+                <span class="user-role-pill">@User.Identity?.Name (@userRole)</span>
+                <form asp-controller="Account" asp-action="Logout" method="post" style="display:inline;">
+                    <button type="submit" class="btn btn-danger btn-sm">@Loc["NavLogout"]</button>
+                </form>
+            }
+
+            <!-- English & አማርኛ Support Dropdown Link -->
+            <div class="nav-dropdown lang-dropdown">
+                <button type="button" class="nav-dropbtn lang-dropbtn">
+                    🌐 @(isAm ? "አማርኛ" : "English") ▾
+                </button>
+                <div class="nav-dropdown-content lang-dropdown-menu">
+                    <form asp-controller="Home" asp-action="SetLanguage" method="post">
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" name="culture" value="en" class="lang-dropdown-item @(!isAm ? "active" : "")">
+                            English
+                        </button>
+                        <button type="submit" name="culture" value="am" class="lang-dropdown-item @(isAm ? "active" : "")">
+                            አማርኛ
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    @if (maintenance)
+    {
+        <div class="maintenance-banner">
+            ⚠️ @Loc["MaintenanceBannerText"]
+        </div>
+    }
+
+    <main class="container">
+        @if (TempData["Success"] != null)
+        {
+            <div class="alert alert-success">@TempData["Success"]</div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="alert alert-error">@TempData["Error"]</div>
+        }
+
+        @RenderBody()
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <div class="footer-col">
+                <h4>@(isAm ? "እንጂባራ አጠቃላይ ሆስፒታል (EGH)" : "Injibara General Hospital (EGH)")</h4>
+                <p>@(isAm ? "በምስራቅ አፍሪካ የታካሚ እንክብካቤ፣ ምርምር እና የሕክምና አገልግሎት ልቀት።" : "Leading compassionate patient care, medical research, and clinical excellence across East Africa.")</p>
+                <p><strong>TEL:</strong> +25111-6670995 / 6670994 / 6670990</p>
+                <p><strong>Email:</strong> info@eas-eth.org | <strong>P.O.BOX:</strong> 3898</p>
+                <p class="footer-hotline">@Loc["FooterEmergency"]</p>
+            </div>
+
+            <div class="footer-col">
+                <h4>@Loc["FooterImportantLinks"]</h4>
+                <div class="footer-links">
+                    <a asp-controller="Home" asp-action="Index">@Loc["NavHome"]</a>
+                    <a asp-controller="Home" asp-action="About">@Loc["NavAbout"]</a>
+                    <a asp-controller="Home" asp-action="Services">@Loc["NavServices"]</a>
+                    <a asp-controller="Home" asp-action="Departments">@Loc["NavDepartments"]</a>
+                    <a asp-controller="Home" asp-action="Contact">@Loc["NavContactUs"]</a>
+                </div>
+            </div>
+
+            <div class="footer-col">
+                <h4>@Loc["FooterOurServices"]</h4>
+                <div class="footer-links">
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="opd">
+                        @(isAm ? "የተመላላሽ ታካሚ እንክብካቤ (Outpatient Care)" : "Outpatient Care")
+                        <span class="footer-service-note">@(isAm ? "አጠቃላይ እና ልዩ ክሊኒኮች፣ ክትባት እና ምክክር" : "General & specialist clinics, preventive checks & immunization")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="emergency">
+                        @(isAm ? "የአደጋ ጊዜ አገልግሎቶች (Emergency Services)" : "Emergency Services")
+                        <span class="footer-service-note">@(isAm ? "24/7 የድንገተኛ ሕክምና እና አምቡላንስ ድጋፍ" : "24/7 trauma stabilization & ambulance support")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="internal-medicine">
+                        @(isAm ? "የውስጥ ሕክምና (Internal Medicine)" : "Internal Medicine")
+                        <span class="footer-service-note">@(isAm ? "የስኳር፣ የደም ግፊት እና ሥር የሰደዱ በሽታዎች" : "Cardiology, diabetes, hypertension & chronic care")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="diagnostics">
+                        @(isAm ? "ምርመራ እና ምስል (Diagnostics & Imaging)" : "Diagnostics & Imaging")
+                        <span class="footer-service-note">@(isAm ? "ላብራቶሪ፣ ኤክስሬይ፣ አልትራሳውንድ፣ ሲቲ እና ኢሲጂ" : "Lab tests, CT, Ultrasound, X-Ray, ECG & Endoscopy")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="mch">
+                        @(isAm ? "የእናቶች እና ሕፃናት ጤና (Maternity & Pediatrics)" : "Maternity & Pediatrics")
+                        <span class="footer-service-note">@(isAm ? "የወሊድ እንክብካቤ፣ NICU እና የሕፃናት ክትባት" : "Prenatal, delivery, NICU & pediatric care")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="dental">
+                        @(isAm ? "የጥርስ እና የአፍ ጤና (Dental & Oral Health)" : "Dental & Oral Health")
+                        <span class="footer-service-note">@(isAm ? "ጽዳት፣ መሙላት እና የአፍ ንፅህና" : "Extraction, cleaning, fillings & oral hygiene")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="physiotherapy">
+                        @(isAm ? "ማገገሚያ እና ፊዚዮቴራፒ (Rehabilitation & Physiotherapy)" : "Rehabilitation & Physiotherapy")
+                        <span class="footer-service-note">@(isAm ? "ከቀዶ ጥገና በኋላ እና የስትሮክ ማገገሚያ" : "Post-op rehab, stroke recovery & pain management")</span>
+                    </a>
+                    <a asp-controller="Home" asp-action="Departments" asp-route-dept="psychiatry">
+                        @(isAm ? "የአእምሮ ጤና (Mental Health)" : "Mental Health")
+                        <span class="footer-service-note">@(isAm ? "የሥነ-አእምሮ ሕክምና፣ ምክር እና ቴራፒ" : "Psychiatry, counseling, therapy & addiction support")</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; @DateTime.Now.Year @Loc["FooterRights"]</span>
+        </div>
+    </footer>
+
+    <div id="live-toast" class="alert-toast"></div>
+
+    <script src="~/js/signalr.min.js"></script>
+    <script>
+        window.hospitalLang = "@Loc.CurrentLang";
+        window.hospitalConnection = new signalR.HubConnectionBuilder()
+            .withUrl("/queueHub")
+            .withAutomaticReconnect()
+            .build();
+
+        const toastEl = document.getElementById("live-toast");
+
+        function showToast(text) {
+            if (!text || !toastEl) return;
+            toastEl.textContent = text;
+            toastEl.style.display = "block";
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { toastEl.style.display = "none"; }, 5000);
+        }
+
+        function scheduleDynamicSync() {
+            const activeTag = document.activeElement?.tagName?.toUpperCase();
+            if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") {
+                return;
+            }
+            const path = window.location.pathname.toLowerCase();
+            if (path.includes("/account/login") || path.includes("/account/register") || path.includes("/home/contact")) {
+                return;
+            }
+            clearTimeout(window._syncReloadTimer);
+            window._syncReloadTimer = setTimeout(() => location.reload(), 1200);
+        }
+
+        window.hospitalConnection.on("ReceiveQueueUpdate", function (data) {
+            const isAuthenticated = @(isAuthenticated ? "true" : "false");
+            if (isAuthenticated) {
+                const msg = window.hospitalLang === "am" ? (data.messageAm || data.messageEn) : (data.messageEn || data.messageAm);
+                if (msg) showToast(msg);
+            }
+            if (typeof window.onHospitalQueueUpdated === "function") {
+                window.onHospitalQueueUpdated(data);
+            } else {
+                scheduleDynamicSync();
+            }
+        });
+
+        window.hospitalConnection.on("PatientCalled", function (data) {
+            if (typeof window.onHospitalPatientCalled === "function") {
+                window.onHospitalPatientCalled(data);
+            }
+        });
+
+        window.hospitalConnection.start()
+            .catch(err => console.warn("SignalR start error:", err));
+
+        document.querySelectorAll(".nav-dropbtn").forEach(btn => {
+            btn.addEventListener("click", function (e) {
+                e.stopPropagation();
+                const parent = this.closest(".nav-dropdown");
+                document.querySelectorAll(".nav-dropdown").forEach(d => {
+                    if (d !== parent) d.classList.remove("open");
+                });
+                parent.classList.toggle("open");
+            });
+        });
+        document.addEventListener("click", () => {
+            document.querySelectorAll(".nav-dropdown.open").forEach(d => d.classList.remove("open"));
+        });
+    </script>
+
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

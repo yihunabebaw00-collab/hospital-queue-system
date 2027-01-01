@@ -1,0 +1,44 @@
+@model LoginInput
+@{
+    var isAm = Loc.IsAmharic;
+}
+
+<section class="auth-stage">
+    <div class="circular-auth-wrapper">
+        <div class="circular-auth-ring"></div>
+        <div class="circular-auth-card">
+            <div class="circular-auth-header">
+                <span class="auth-badge">@Loc["RoleBasedAccessBadge"]</span>
+                <h1>@Loc["LoginHeading"]</h1>
+                <p>@Loc["LoginSubtitle"]</p>
+            </div>
+
+            <form asp-action="Login" method="post" class="circular-auth-form">
+                <input type="hidden" asp-for="ReturnUrl" />
+
+                <div class="pill-input-group">
+                    <input asp-for="Email" id="login-email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required autocomplete="username" />
+                </div>
+
+                <div class="pill-input-group">
+                    <input asp-for="Password" id="login-password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"]" required autocomplete="current-password" />
+                </div>
+
+                <div class="auth-options-row">
+                    <label class="remember-label">
+                        <input asp-for="RememberMe" type="checkbox" />
+                        <span>@Loc["RememberMe"]</span>
+                    </label>
+                    <a asp-controller="Home" asp-action="Services" class="auth-link-cyan">@Loc["NavServices"]</a>
+                </div>
+
+                <button type="submit" class="pill-submit-btn">@Loc["LoginButton"]</button>
+            </form>
+
+            <div class="circular-auth-footer">
+                <span>@Loc["NoAccountPrompt"]</span>
+                <a asp-action="Register" class="auth-link-cyan">@Loc["RegisterLink"]</a>
+            </div>
+        </div>
+    </div>
+</section>
