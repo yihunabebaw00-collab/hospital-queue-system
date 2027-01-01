@@ -18,7 +18,7 @@ public class LabOrder
     public int DoctorId { get; set; }
     public Doctor? Doctor { get; set; }
 
-    [Required, MaxLength(80)]
+    [Required, MaxLength(100)]
     public string TestName { get; set; } = string.Empty;
 
     [MaxLength(300)]
@@ -29,6 +29,17 @@ public class LabOrder
     [MaxLength(1000)]
     public string? Result { get; set; }
 
+    [MaxLength(120)]
+    public string? ReferenceRange { get; set; }
+
+    public bool IsAbnormal { get; set; } = false;
+
+    [MaxLength(300)]
+    public string? SpecimenRejectedReason { get; set; }
+
+    [MaxLength(260)]
+    public string? AttachmentPath { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
 
@@ -36,7 +47,34 @@ public class LabOrder
     public string? CompletedBy { get; set; }
 }
 
-/// <summary>Sample test list and prices (ETB). Replace with the hospital's real tariff.</summary>
+/// <summary>DB-managed laboratory test catalog and tariff.</summary>
+public class LabTest
+{
+    public int Id { get; set; }
+
+    [Required, MaxLength(30)]
+    public string Code { get; set; } = string.Empty;
+
+    [Required, MaxLength(120)]
+    public string NameEn { get; set; } = string.Empty;
+
+    [Required, MaxLength(120)]
+    public string NameAm { get; set; } = string.Empty;
+
+    [MaxLength(60)]
+    public string Category { get; set; } = "Laboratory";
+
+    [MaxLength(120)]
+    public string? DefaultReferenceRange { get; set; }
+
+    public decimal Price { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    public string GetName(bool isAm) => isAm ? NameAm : NameEn;
+}
+
+/// <summary>Fallback seed catalog when DB LabTests table is empty.</summary>
 public static class LabCatalog
 {
     public static readonly IReadOnlyDictionary<string, decimal> Tests = new Dictionary<string, decimal>

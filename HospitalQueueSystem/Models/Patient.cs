@@ -18,6 +18,27 @@ public class Patient
     [MaxLength(120)]
     public string? Email { get; set; }
 
+    public DateOnly? DateOfBirth { get; set; }
+
+    [MaxLength(16)]
+    public string? Gender { get; set; }
+
+    // Clinical safety metadata
+    [MaxLength(400)]
+    public string? Allergies { get; set; }
+
+    [MaxLength(400)]
+    public string? ChronicConditions { get; set; }
+
+    // Insurance (CBHI / private) metadata
+    [MaxLength(120)]
+    public string? InsuranceProvider { get; set; }
+
+    [MaxLength(80)]
+    public string? InsurancePolicyNumber { get; set; }
+
+    public bool IsInsuranceVerified { get; set; } = false;
+
     [MaxLength(5)]
     public string PreferredLanguage { get; set; } = "en";
 

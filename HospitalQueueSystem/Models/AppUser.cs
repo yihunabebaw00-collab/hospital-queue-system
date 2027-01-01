@@ -30,6 +30,10 @@ public class AppUser
     public string? BlockedReason { get; set; }
     public DateTime? BlockedAt { get; set; }
 
+    // Brute-force protection
+    public int FailedLoginAttempts { get; set; } = 0;
+    public DateTime? LockoutEndUtc { get; set; }
+
     public int? DoctorId { get; set; }
     public Doctor? Doctor { get; set; }
 

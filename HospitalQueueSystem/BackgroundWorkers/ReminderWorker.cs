@@ -1,13 +1,14 @@
 using HospitalQueueSystem.Data;
 using HospitalQueueSystem.Hubs;
 using HospitalQueueSystem.Models;
+using HospitalQueueSystem.Services;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace HospitalQueueSystem.BackgroundWorkers;
 
 /// <summary>
-/// Timer-driven background worker that emits reminder events for upcoming appointments.
+/// Timer-driven worker using HospitalClock (EAT) and INotificationSender (SMS/Email ready).
 /// </summary>
 public class ReminderWorker : BackgroundService
 {
@@ -15,20 +16,23 @@ public class ReminderWorker : BackgroundService
     private readonly IHubContext<QueueHub> _hubContext;
     private readonly IConfiguration _config;
     private readonly ILogger<ReminderWorker> _logger;
-    private readonly Services.SystemHealthTracker _healthTracker;
+    private readonly SystemHealthTracker _healthTracker;
+    private readonly INotificationSender _sender;
 
     public ReminderWorker(
         IServiceScopeFactory scopeFactory,
         IHubContext<QueueHub> hubContext,
         IConfiguration config,
         ILogger<ReminderWorker> logger,
-        Services.SystemHealthTracker healthTracker)
+        SystemHealthTracker healthTracker,
+        INotificationSender sender)
     {
         _scopeFactory = scopeFactory;
         _hubContext = hubContext;
         _config = config;
         _logger = logger;
         _healthTracker = healthTracker;
+        _sender = sender;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -53,8 +57,8 @@ public class ReminderWorker : BackgroundService
 
     private async Task ProcessUpcomingRemindersAsync(CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
-        var now = DateTime.Now;
+        var today = HospitalClock.Today;
+        var now = HospitalClock.LocalNow;
 
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -80,6 +84,15 @@ public class ReminderWorker : BackgroundService
                     apt.ReminderSent = true;
                     sentCount++;
 
+                    var msgEn = $"Reminder: your appointment {apt.ReferenceCode} is at {apt.TimeSlot} today.";
+                    var msgAm = $"ማስታወሻ፡ ቀጠሮዎ {apt.ReferenceCode} ዛሬ በ{apt.TimeSlot} ሰዓት ነው።";
+                    var isAm = apt.Patient?.PreferredLanguage == "am";
+
+                    if (!string.IsNullOrWhiteSpace(apt.Patient?.PhoneNumber))
+                        await _sender.SendSmsAsync(apt.Patient.PhoneNumber, isAm ? msgAm : msgEn, ct);
+                    if (!string.IsNullOrWhiteSpace(apt.Patient?.Email))
+                        await _sender.SendEmailAsync(apt.Patient.Email, $"Appointment Reminder {apt.ReferenceCode}", isAm ? msgAm : msgEn, ct);
+
                     var log = new EventLog
                     {
                         EventType = "AppointmentReminder",
@@ -91,13 +104,17 @@ public class ReminderWorker : BackgroundService
                     };
                     db.EventLogs.Add(log);
 
-                    await _hubContext.Clients.All.SendAsync("ReceiveQueueUpdate", new
+                    var patientUser = await db.AppUsers.FirstOrDefaultAsync(u => u.Role == UserRole.Patient && u.PatientId == apt.PatientId, ct);
+                    if (patientUser != null)
                     {
-                        eventType = "AppointmentReminder",
-                        referenceCode = apt.ReferenceCode,
-                        messageEn = log.DescriptionEn,
-                        messageAm = log.DescriptionAm
-                    }, ct);
+                        await _hubContext.Clients.Group($"user-{patientUser.Id}").SendAsync("ReceiveQueueUpdate", new
+                        {
+                            eventType = "AppointmentReminder",
+                            referenceCode = apt.ReferenceCode,
+                            messageEn = msgEn,
+                            messageAm = msgAm
+                        }, ct);
+                    }
                 }
             }
         }

@@ -32,7 +32,8 @@ public enum QueueStatus
     Cancelled = 5,
     Skipped = 6,
     AwaitingPayment = 7,
-    AtLaboratory = 8
+    AtLaboratory = 8,
+    Expired = 9
 }
 
 public enum PriorityLevel
@@ -61,7 +62,8 @@ public enum ReferralStatus
 {
     Pending = 0,
     Approved = 1,
-    Cancelled = 2
+    Cancelled = 2,
+    Rejected = 3
 }
 
 public enum InvoiceStatus
@@ -69,7 +71,8 @@ public enum InvoiceStatus
     Pending = 0,
     Paid = 1,
     Cancelled = 2,
-    Waived = 3
+    Waived = 3,
+    Refunded = 4
 }
 
 public enum PaymentMethod
@@ -100,7 +103,8 @@ public enum LabOrderStatus
     AwaitingPayment = 0,
     Pending = 1,
     Completed = 2,
-    Cancelled = 3
+    Cancelled = 3,
+    Rejected = 4
 }
 
 /// <summary>How the patient's visit is covered when they join the doctor's queue.</summary>
@@ -113,7 +117,7 @@ public enum CoverageType
 /// <summary>Payment state of a queue ticket (only relevant for WithPayment tickets).</summary>
 public enum QueuePaymentStatus
 {
-    NotRequired = 0,   // Free insurance - never goes to Finance / Pharmacy billing
+    NotRequired = 0,   // Free insurance - verified CBHI/insurance coverage
     NotRequested = 1,  // With payment - doctor has not yet referred the patient to Finance
     Pending = 2,       // Referred to Finance - waiting for Finance to confirm payment
     Paid = 3           // Finance confirmed payment - patient may be treated

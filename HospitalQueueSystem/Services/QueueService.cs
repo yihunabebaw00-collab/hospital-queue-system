@@ -8,38 +8,58 @@ namespace HospitalQueueSystem.Services;
 public class QueueService
 {
     private readonly ApplicationDbContext _db;
+    private readonly CodeGenerator _codes;
 
     public event AsyncEventHandler<PatientCheckedInEventArgs>? PatientCheckedIn;
     public event AsyncEventHandler<PatientCalledEventArgs>? PatientCalled;
     public event AsyncEventHandler<QueueUpdatedEventArgs>? QueueUpdated;
 
-    public QueueService(ApplicationDbContext db, NotificationEventHandler notificationHandler)
+    public QueueService(ApplicationDbContext db, CodeGenerator codes, NotificationEventHandler notificationHandler)
     {
         _db = db;
+        _codes = codes;
 
         PatientCheckedIn += notificationHandler.OnPatientCheckedInAsync;
         PatientCalled += notificationHandler.OnPatientCalledAsync;
         QueueUpdated += notificationHandler.OnQueueUpdatedAsync;
     }
 
-    public async Task<QueueTicket?> IssueWalkInTicketAsync(WalkInInput input, string preferredLang = "en")
+    public async Task<(bool Success, string ErrorKey, QueueTicket? Ticket)> IssueWalkInTicketAsync(
+        WalkInInput input, string preferredLang = "en", bool insuranceVerifiedByStaff = false)
     {
+        var today = HospitalClock.Today;
+        var settings = await _db.SystemSettings.FirstOrDefaultAsync();
+        if (settings != null && !settings.AllowWalkIns)
+            return (false, "WalkInsDisabledError", null);
+
         var doctor = await _db.Doctors
             .Include(d => d.Department)
             .FirstOrDefaultAsync(d => d.Id == input.DoctorId);
 
-        if (doctor?.Department == null)
-            return null;
+        if (doctor?.Department == null || !doctor.IsActive || doctor.IsOnLeave)
+            return (false, "DoctorUnavailable", null);
 
-        var patient = await _db.Patients.FirstOrDefaultAsync(p => p.PhoneNumber == input.PhoneNumber.Trim());
+        var maxPerDoctor = settings?.MaxQueuePerDoctor ?? 40;
+        var todayTickets = await _db.QueueTickets.CountAsync(q =>
+            q.DoctorId == doctor.Id && q.VisitDate == today &&
+            q.Status != QueueStatus.Cancelled && q.Status != QueueStatus.Expired);
+        if (todayTickets >= maxPerDoctor)
+            return (false, "DoctorQueueFullError", null);
+
+        var normalizedPhone = HospitalClock.NormalizePhone(input.PhoneNumber);
+        var fullName = input.FullName.Trim();
+
+        // Match strictly on Phone + FullName to prevent overwriting a relative's record
+        var patient = await _db.Patients.FirstOrDefaultAsync(p =>
+            p.PhoneNumber == normalizedPhone && p.FullName.ToLower() == fullName.ToLower());
+
         if (patient == null)
         {
-            var mrnCount = await _db.Patients.CountAsync() + 1001;
             patient = new Patient
             {
-                MedicalRecordNumber = $"MRN-{mrnCount}-{Random.Shared.Next(10, 99)}",
-                FullName = input.FullName.Trim(),
-                PhoneNumber = input.PhoneNumber.Trim(),
+                MedicalRecordNumber = await _codes.NextMrnAsync(),
+                FullName = fullName,
+                PhoneNumber = normalizedPhone,
                 PreferredLanguage = preferredLang
             };
             _db.Patients.Add(patient);
@@ -47,17 +67,12 @@ public class QueueService
         }
 
         var deptCode = doctor.Department.Code;
-        var nextSeq = await _db.QueueTickets.CountAsync(q => q.DepartmentId == doctor.DepartmentId) + 1;
-        var ticketNumber = $"{deptCode}-{nextSeq:D3}";
-        while (await _db.QueueTickets.AnyAsync(q => q.TicketNumber == ticketNumber))
-        {
-            nextSeq++;
-            ticketNumber = $"{deptCode}-{nextSeq:D3}";
-        }
+        var ticketNumber = await _codes.NextDailyTicketNumberAsync(doctor.DepartmentId, deptCode, today);
 
         var ticket = new QueueTicket
         {
             TicketNumber = ticketNumber,
+            VisitDate = today,
             PatientId = patient.Id,
             DoctorId = doctor.Id,
             DepartmentId = doctor.DepartmentId,
@@ -66,6 +81,7 @@ public class QueueService
             IsWalkIn = true,
             CoverageType = input.CoverageType,
             PaymentStatus = QueueTicket.InitialPaymentStatus(input.CoverageType),
+            IsInsuranceVerifiedByStaff = input.CoverageType == CoverageType.FreeInsurance && (insuranceVerifiedByStaff || patient.IsInsuranceVerified),
             RoomNumber = doctor.RoomNumber,
             JoinedAt = DateTime.UtcNow
         };
@@ -89,49 +105,65 @@ public class QueueService
             });
         }
 
-        return ticket;
+        return (true, string.Empty, ticket);
     }
 
-    public async Task<(bool Success, string MessageKey, QueueTicket? Ticket)> CallNextPatientAsync(int doctorId)
+    public async Task<(bool Success, string MessageKey, QueueTicket? Ticket)> CallNextPatientAsync(int doctorId, bool completeCurrent = false)
     {
+        var today = HospitalClock.Today;
         var doctor = await _db.Doctors
             .Include(d => d.Department)
             .FirstOrDefaultAsync(d => d.Id == doctorId);
 
-        if (doctor?.Department == null)
-            return (false, "NoWaitingPatients", null);
+        if (doctor?.Department == null || !doctor.IsActive)
+            return (false, "DoctorUnavailable", null);
 
         if (doctor.IsQueuePaused)
             return (false, "QueuePausedError", null);
 
-        // Complete any currently active ticket for this doctor before calling next
+        // Safety fix: Do NOT silently mark an active/unanswered patient as Completed!
         var active = await _db.QueueTickets
             .Include(q => q.Appointment)
             .Where(q => q.DoctorId == doctorId &&
+                        q.VisitDate == today &&
                         (q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation))
             .ToListAsync();
 
-        foreach (var item in active)
+        if (active.Count > 0)
         {
-            // A "with payment" patient who has not paid is never completed silently:
-            // they are sent to Finance and only come back to the queue once payment is confirmed.
-            if (item.RequiresPaymentBeforeTreatment)
-            {
-                item.Status = QueueStatus.AwaitingPayment;
-                item.PaymentStatus = QueuePaymentStatus.Pending;
-                continue;
-            }
+            if (!completeCurrent)
+                return (false, "ActivePatientExistsError", active.First());
 
-            item.Status = QueueStatus.Completed;
-            item.CompletedAt = DateTime.UtcNow;
-            if (item.Appointment != null)
-                item.Appointment.Status = AppointmentStatus.Completed;
+            foreach (var item in active)
+            {
+                if (item.RequiresPaymentBeforeTreatment)
+                {
+                    item.Status = QueueStatus.AwaitingPayment;
+                    item.PaymentStatus = QueuePaymentStatus.Pending;
+                    item.ConcurrencyToken = Guid.NewGuid();
+                    continue;
+                }
+
+                // Only complete patients actually in consultation; un-answered Called patients become NoShow
+                if (item.Status == QueueStatus.InConsultation)
+                {
+                    item.Status = QueueStatus.Completed;
+                    if (item.Appointment != null) item.Appointment.Status = AppointmentStatus.Completed;
+                }
+                else
+                {
+                    item.Status = QueueStatus.NoShow;
+                    if (item.Appointment != null) item.Appointment.Status = AppointmentStatus.NoShow;
+                }
+                item.CompletedAt = DateTime.UtcNow;
+                item.ConcurrencyToken = Guid.NewGuid();
+            }
         }
 
-        // Priority Queue: Emergency > Urgent > Normal, then FIFO JoinedAt
+        // Priority Queue: Emergency > Urgent > Normal, then FIFO JoinedAt (today only!)
         var nextTicket = await _db.QueueTickets
             .Include(q => q.Patient)
-            .Where(q => q.DoctorId == doctorId && q.Status == QueueStatus.Waiting)
+            .Where(q => q.DoctorId == doctorId && q.VisitDate == today && q.Status == QueueStatus.Waiting)
             .OrderByDescending(q => q.Priority)
             .ThenBy(q => q.JoinedAt)
             .FirstOrDefaultAsync();
@@ -144,6 +176,7 @@ public class QueueService
 
         nextTicket.Status = QueueStatus.Called;
         nextTicket.CalledAt = DateTime.UtcNow;
+        nextTicket.ConcurrencyToken = Guid.NewGuid();
         await _db.SaveChangesAsync();
 
         if (PatientCalled != null)
@@ -178,13 +211,13 @@ public class QueueService
         if (ticket == null)
             return false;
 
-        // Rule: a "with payment" patient cannot be treated (consultation / completed)
-        // until Finance has confirmed the payment.
         if ((newStatus is QueueStatus.InConsultation or QueueStatus.Completed) && ticket.RequiresPaymentBeforeTreatment)
             return false;
 
         ticket.Status = newStatus;
-        if (newStatus is QueueStatus.Completed or QueueStatus.NoShow or QueueStatus.Cancelled or QueueStatus.Skipped)
+        ticket.ConcurrencyToken = Guid.NewGuid();
+
+        if (newStatus is QueueStatus.Completed or QueueStatus.NoShow or QueueStatus.Cancelled or QueueStatus.Skipped or QueueStatus.Expired)
         {
             ticket.CompletedAt = DateTime.UtcNow;
             if (ticket.Appointment != null)
@@ -195,25 +228,16 @@ public class QueueService
                     QueueStatus.NoShow => AppointmentStatus.NoShow,
                     QueueStatus.Cancelled => AppointmentStatus.Cancelled,
                     QueueStatus.Skipped => AppointmentStatus.NoShow,
+                    QueueStatus.Expired => AppointmentStatus.NoShow,
                     _ => ticket.Appointment.Status
                 };
             }
         }
 
         await _db.SaveChangesAsync();
-
-        if (QueueUpdated != null)
-        {
-            await QueueUpdated.Invoke(this, new QueueUpdatedEventArgs
-            {
-                Reason = $"Ticket{newStatus}",
-                DepartmentCode = ticket.Department?.Code ?? string.Empty,
-                TicketNumber = ticket.TicketNumber,
-                DescriptionEn = $"Ticket {ticket.TicketNumber} status changed to {newStatus}.",
-                DescriptionAm = $"የትኬት {ticket.TicketNumber} ሁኔታ ወደ {newStatus} ተቀይሯል።",
-                TriggeredBy = triggeredBy
-            });
-        }
+        await RaiseQueueUpdatedAsync(ticket, $"Ticket{newStatus}",
+            $"Ticket {ticket.TicketNumber} status changed to {newStatus}.",
+            $"የትኬት {ticket.TicketNumber} ሁኔታ ወደ {newStatus} ተቀይሯል።", triggeredBy);
 
         return true;
     }
@@ -247,7 +271,6 @@ public class QueueService
         return true;
     }
 
-    /// <summary>Doctor refers a "with payment" patient to Finance. Free-insurance patients are never referred.</summary>
     public async Task<(bool Success, string MessageKey)> ReferToFinanceAsync(int ticketId, int doctorId, string triggeredBy)
     {
         var ticket = await _db.QueueTickets
@@ -257,7 +280,7 @@ public class QueueService
         if (ticket == null)
             return (false, "InvalidInputError");
 
-        if (ticket.CoverageType != CoverageType.WithPayment)
+        if (ticket.CoverageType == CoverageType.FreeInsurance && ticket.IsInsuranceVerifiedByStaff)
             return (false, "FreeInsuranceNoFinanceError");
 
         if (ticket.PaymentStatus == QueuePaymentStatus.Paid)
@@ -268,7 +291,7 @@ public class QueueService
 
         ticket.Status = QueueStatus.AwaitingPayment;
         ticket.PaymentStatus = QueuePaymentStatus.Pending;
-        await _db.SaveChangesAsync();
+        ticket.ConcurrencyToken = Guid.NewGuid();
 
         _db.Notifications.Add(new NotificationRecord
         {
@@ -291,18 +314,17 @@ public class QueueService
         return (true, "ReferredToFinanceSuccess");
     }
 
-    /// <summary>Called by Finance after a consultation invoice linked to a ticket is paid.</summary>
     public async Task<bool> MarkTicketPaidAsync(string ticketNumber, string triggeredBy)
     {
         var ticket = await _db.QueueTickets
             .Include(q => q.Department)
-            .FirstOrDefaultAsync(q => q.TicketNumber == ticketNumber && q.CoverageType == CoverageType.WithPayment);
+            .FirstOrDefaultAsync(q => q.TicketNumber == ticketNumber);
 
         if (ticket == null || ticket.PaymentStatus == QueuePaymentStatus.Paid)
             return false;
 
         ticket.PaymentStatus = QueuePaymentStatus.Paid;
-        // Return the patient to the doctor's queue (original JoinedAt keeps their place).
+        ticket.ConcurrencyToken = Guid.NewGuid();
         if (ticket.Status == QueueStatus.AwaitingPayment)
             ticket.Status = QueueStatus.Waiting;
 
@@ -312,6 +334,26 @@ public class QueueService
             $"Payment confirmed for ticket {ticket.TicketNumber}; patient is back in the doctor's queue.",
             $"ለትኬት {ticket.TicketNumber} ክፍያ ተረጋግጧል፤ ታካሚው ወደ ዶክተሩ ወረፋ ተመልሷል።", triggeredBy);
         return true;
+    }
+
+    /// <summary>When Finance cancels a consultation invoice, return the ticket to Waiting (NotRequested) instead of leaving it stuck.</summary>
+    public async Task ReleaseCancelledConsultationTicketAsync(string ticketNumber, string triggeredBy)
+    {
+        var ticket = await _db.QueueTickets
+            .Include(q => q.Department)
+            .FirstOrDefaultAsync(q => q.TicketNumber == ticketNumber && q.Status == QueueStatus.AwaitingPayment);
+
+        if (ticket == null) return;
+
+        ticket.Status = QueueStatus.Cancelled;
+        ticket.PaymentStatus = QueuePaymentStatus.NotRequested;
+        ticket.CompletedAt = DateTime.UtcNow;
+        ticket.ConcurrencyToken = Guid.NewGuid();
+        await _db.SaveChangesAsync();
+
+        await RaiseQueueUpdatedAsync(ticket, "TicketCancelled",
+            $"Consultation invoice cancelled for ticket {ticket.TicketNumber}; ticket closed.",
+            $"የትኬት {ticket.TicketNumber} የምርመራ ደረሰኝ ስለተሰረዘ ትኬቱ ተዘግቷል።", triggeredBy);
     }
 
     private async Task RaiseQueueUpdatedAsync(QueueTicket ticket, string reason, string en, string am, string triggeredBy)
@@ -335,6 +377,7 @@ public class QueueService
 
         return await _db.QueueTickets.CountAsync(q =>
             q.DoctorId == ticket.DoctorId &&
+            q.VisitDate == ticket.VisitDate &&
             q.Status == QueueStatus.Waiting &&
             (q.Priority > ticket.Priority ||
              (q.Priority == ticket.Priority && q.JoinedAt < ticket.JoinedAt)));

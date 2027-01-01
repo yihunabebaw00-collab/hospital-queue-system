@@ -14,21 +14,23 @@
             </div>
 
             <form asp-action="Register" method="post" class="circular-auth-form">
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" style="font-size:0.85rem;"></div>
+
                 <div class="pill-input-group">
                     <input asp-for="FullName" type="text" class="pill-input" placeholder="@Loc["FullName"]" required />
                 </div>
 
                 <div class="pill-input-group">
-                    <input asp-for="Email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required />
+                    <input asp-for="Email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required autocomplete="email" />
                 </div>
 
                 <div class="pill-input-group">
-                    <input asp-for="PhoneNumber" type="text" class="pill-input" placeholder="@Loc["PhoneNumber"] (09...)" required />
+                    <input asp-for="PhoneNumber" type="tel" class="pill-input" placeholder="@Loc["PhoneNumber"] (09... / 07... / +251...)" pattern="^(\+251|251|0)[79]\d{8}$" required />
                 </div>
 
                 <div class="pill-input-row">
-                    <input asp-for="Password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"]" minlength="6" required />
-                    <input asp-for="ConfirmPassword" type="password" class="pill-input" placeholder="@Loc["ConfirmPassword"]" minlength="6" required />
+                    <input asp-for="Password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"] (8+, Aa1)" minlength="8" required autocomplete="new-password" />
+                    <input asp-for="ConfirmPassword" type="password" class="pill-input" placeholder="@Loc["ConfirmPassword"]" minlength="8" required autocomplete="new-password" />
                 </div>
 
                 <div class="pill-input-group">

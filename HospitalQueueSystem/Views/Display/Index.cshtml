@@ -1,17 +1,36 @@
 @model DisplayBoardViewModel
+@using HospitalQueueSystem.Services
 @{
     var isAm = Loc.IsAmharic;
+    var selectedDept = Model.SelectedDepartmentCode ?? "";
 }
 
 <section class="hero">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
         <div>
             <h1>@Loc["DisplayTitle"]</h1>
-            <p>@(isAm ? "የቀጥታ የመጠበቂያ አዳራሽ ወረፋ እና የክፍል ጥሪ ሰሌዳ።" : "Live waiting room queue board with real-time voice announcement support.")</p>
+            <p>
+                @(isAm ? "የቀጥታ የመጠበቂያ አዳራሽ ወረፋ እና የክፍል ጥሪ ሰሌዳ።" : "Live waiting room queue board with real-time voice announcement support.")
+                <br />
+                <strong id="board-clock">@HospitalClock.LocalNow.ToString("HH:mm:ss") EAT</strong> —
+                <span id="board-eth-date">@HospitalClock.FormatEthiopianNow(isAm)</span>
+            </p>
         </div>
-        <button id="audio-toggle-btn" type="button" class="btn btn-hero-light" onclick="enableBoardAudio()">
-            🔊 @Loc["EnableAudio"]
-        </button>
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <select id="dept-filter" class="form-control" style="width:auto;" onchange="changeDeptFilter(this.value)">
+                <option value="">@(isAm ? "ሁሉም ክፍሎች" : "All Departments")</option>
+                @foreach (var d in Model.Departments)
+                {
+                    <option value="@d.Code" selected="@(selectedDept.Equals(d.Code, StringComparison.OrdinalIgnoreCase))">@d.GetName(isAm)</option>
+                }
+            </select>
+            <button id="audio-toggle-btn" type="button" class="btn btn-hero-light" onclick="enableBoardAudio()">
+                🔊 @Loc["EnableAudio"]
+            </button>
+            <button type="button" class="btn btn-hero-light" onclick="toggleFullscreen()">
+                ⛶ @(isAm ? "ሙሉ ስክሪን" : "Fullscreen")
+            </button>
+        </div>
     </div>
 </section>
 
@@ -51,16 +70,19 @@
                         <th>@Loc["TicketNo"]</th>
                         <th>@Loc["Department"]</th>
                         <th>@Loc["Priority"]</th>
+                        <th>@(isAm ? "ቆይታ" : "Wait")</th>
                     </tr>
                 </thead>
                 <tbody id="up-next-body">
                     @foreach (var t in Model.UpNext)
                     {
                         var priClass = t.Priority == PriorityLevel.Emergency ? "badge-emergency" : t.Priority == PriorityLevel.Urgent ? "badge-urgent" : "badge-normal";
+                        var waitMin = Math.Max(0, (int)(DateTime.UtcNow - t.JoinedAt).TotalMinutes);
                         <tr>
                             <td><strong>@t.TicketNumber</strong></td>
                             <td>@t.Department?.GetName(isAm)</td>
                             <td><span class="badge @priClass">@Loc.PriorityText(t.Priority)</span></td>
+                            <td>@waitMin min</td>
                         </tr>
                     }
                 </tbody>
@@ -72,12 +94,24 @@
 @section Scripts {
 <script>
     let audioUnlocked = false;
+    const selectedDept = "@selectedDept";
+
+    function changeDeptFilter(code) {
+        const url = new URL(window.location.href);
+        if (code) url.searchParams.set("dept", code);
+        else url.searchParams.delete("dept");
+        window.location.href = url.toString();
+    }
+
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+    }
 
     function enableBoardAudio() {
         audioUnlocked = true;
         const btn = document.getElementById("audio-toggle-btn");
         btn.textContent = "@Loc["AudioEnabled"]";
-        btn.classList.remove("btn-primary");
         btn.classList.add("btn-success");
         playChime();
     }
@@ -111,13 +145,17 @@
 
     async function refreshBoardData() {
         try {
-            const res = await fetch("/Display/BoardData");
+            const qs = selectedDept ? `?dept=${encodeURIComponent(selectedDept)}` : "";
+            const res = await fetch(`/Display/BoardData${qs}`);
             if (!res.ok) return;
             const data = await res.json();
 
+            if (data.localTime) document.getElementById("board-clock").textContent = `${data.localTime} EAT`;
+            if (data.ethiopianDate) document.getElementById("board-eth-date").textContent = data.ethiopianDate;
+
             const servingEl = document.getElementById("now-serving-list");
             if (data.nowServing.length === 0) {
-                servingEl.innerHTML = `<p style="color: var(--muted);">@Loc["NoActiveServing"]</p>`;
+                servingEl.innerHTML = `<div class="admin-empty-state">@Loc["NoActiveServing"]</div>`;
             } else {
                 servingEl.innerHTML = data.nowServing.map(t => `
                     <div class="serving-card">
@@ -141,6 +179,7 @@
                         <td><strong>${escapeHtml(t.ticketNumber)}</strong></td>
                         <td>${escapeHtml(t.departmentName)}</td>
                         <td><span class="badge ${cls}">${escapeHtml(t.priority)}</span></td>
+                        <td>${escapeHtml(t.waitMinutes)} min</td>
                     </tr>`;
             }).join("");
         } catch (err) {
@@ -148,13 +187,29 @@
         }
     }
 
+    // Join public display-board SignalR group (anonymized updates only!)
+    window.addEventListener("load", () => {
+        if (window.hospitalConnection && typeof window.hospitalConnection.invoke === "function") {
+            setTimeout(() => {
+                window.hospitalConnection.invoke("JoinDisplayBoard", selectedDept || "");
+            }, 800);
+        }
+    });
+
     window.onHospitalPatientCalled = function (data) {
+        if (selectedDept && data.departmentCode && data.departmentCode.toUpperCase() !== selectedDept.toUpperCase()) {
+            return;
+        }
         if (audioUnlocked) {
             playChime();
             if ("speechSynthesis" in window) {
                 window.speechSynthesis.cancel();
-                const text = `Ticket ${data.ticketNumber.replace("-", " ")}, please proceed to ${data.roomNumber}.`;
-                window.speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+                const msg = window.hospitalLang === "am"
+                    ? `ትኬት ${data.ticketNumber.replace(/-/g, " ")}, እባክዎ ወደ ${data.roomNumber} ይሂዱ።`
+                    : `Ticket ${data.ticketNumber.replace(/-/g, " ")}, please proceed to ${data.roomNumber}.`;
+                const utter = new SpeechSynthesisUtterance(msg);
+                utter.lang = window.hospitalLang === "am" ? "am-ET" : "en-US";
+                window.speechSynthesis.speak(utter);
             }
         }
         refreshBoardData();
@@ -163,5 +218,8 @@
     window.onHospitalQueueUpdated = function () {
         refreshBoardData();
     };
+
+    // Keep EAT clock ticking every 15s even without events
+    setInterval(refreshBoardData, 15000);
 </script>
 }

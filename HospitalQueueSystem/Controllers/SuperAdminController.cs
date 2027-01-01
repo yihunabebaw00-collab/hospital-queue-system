@@ -55,9 +55,7 @@ public class SuperAdminController : Controller
     [HttpGet]
     public async Task<IActionResult> DownloadReceivedReport(int deliveryId)
     {
-        var delivery = await _db.ReportDeliveries.FirstOrDefaultAsync(rd =>
-            rd.Id == deliveryId && rd.RecipientRole == UserRole.SuperAdmin);
-
+        var delivery = await _db.ReportDeliveries.FirstOrDefaultAsync(rd => rd.Id == deliveryId && rd.RecipientRole == UserRole.SuperAdmin);
         if (delivery == null || string.IsNullOrEmpty(delivery.ContentCsv))
         {
             TempData["Error"] = _loc["ReportNotReadyError"];
@@ -65,7 +63,7 @@ public class SuperAdminController : Controller
         }
 
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(delivery.ContentCsv)).ToArray();
-        return File(bytes, "text/csv; charset=utf-8", $"AuditReport_{delivery.SystemReportId}_{DateTime.UtcNow:yyyyMMdd}.csv");
+        return File(bytes, "text/csv; charset=utf-8", $"AuditReport_{delivery.SystemReportId}_{HospitalClock.Today:yyyyMMdd}.csv");
     }
 
     [HttpGet]
@@ -88,6 +86,14 @@ public class SuperAdminController : Controller
         if (input.Role is not (UserRole.SuperAdmin or UserRole.OperationsAdmin or UserRole.SupportAdmin))
         {
             TempData["Error"] = _loc["InvalidAdminRoleError"];
+            return RedirectToAction(nameof(Index));
+        }
+
+        if (!AuthService.IsStrongPassword(input.Password))
+        {
+            TempData["Error"] = _loc.IsAmharic
+                ? "የይለፍ ቃሉ ቢያንስ 8 ፊደላት፣ ትልቅ/ትንሽ ፊደል እና ቁጥር መያዝ አለበት።"
+                : "Password must be at least 8 characters with uppercase, lowercase, and a number.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -133,6 +139,12 @@ public class SuperAdminController : Controller
             var perm = await _db.RolePermissions.FindAsync(permissionId);
             if (perm != null)
             {
+                if (perm.Role == UserRole.SuperAdmin && perm.PermissionKey == "AssignRolePermissions" && !isGranted)
+                {
+                    TempData["Error"] = _loc.IsAmharic ? "ይህን ዋና የSuperAdmin ፈቃድ መሰረዝ አይቻልም።" : "Cannot revoke AssignRolePermissions from SuperAdmin.";
+                    return RedirectToAction(nameof(Index));
+                }
+
                 perm.IsGranted = isGranted;
                 perm.UpdatedBy = Actor;
                 perm.UpdatedAt = DateTime.UtcNow;
@@ -201,15 +213,13 @@ public class SuperAdminController : Controller
         var added = 0;
         foreach (var file in slideFiles ?? new List<IFormFile>())
         {
-            if (file == null || file.Length == 0 || file.Length > 10_000_000) continue;
-            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
-            if (ext is not (".png" or ".jpg" or ".jpeg" or ".webp" or ".gif")) continue;
+            // Strict validation: blocks SVG XSS and checks magic bytes
+            if (!await FileValidationHelper.IsValidImageAsync(file, 10_000_000)) continue;
 
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
             var fileName = $"home_slide_{DateTime.UtcNow:yyyyMMddHHmmssfff}_{Guid.NewGuid():N}{ext}";
             await using (var fs = new FileStream(Path.Combine(uploadDir, fileName), FileMode.Create))
-            {
                 await file.CopyToAsync(fs);
-            }
 
             _db.HomeSlides.Add(new HomeSlide
             {
@@ -262,8 +272,8 @@ public class SuperAdminController : Controller
             _db.SystemSettings.Add(settings);
         }
 
-        settings.HospitalNameEn = string.IsNullOrWhiteSpace(input.HospitalNameEn) ? "WELCOME TO Hospital Appointment Booking and Patient Queue Management System" : input.HospitalNameEn.Trim();
-        settings.HospitalNameAm = string.IsNullOrWhiteSpace(input.HospitalNameAm) ? "እንኳን ወደ ሆስፒታል የቀጠሮ መያዣ እና የታካሚ ወረፋ መቆጣጠሪያ ስርዓት በደህና መጡ" : input.HospitalNameAm.Trim();
+        settings.HospitalNameEn = string.IsNullOrWhiteSpace(input.HospitalNameEn) ? settings.HospitalNameEn : input.HospitalNameEn.Trim();
+        settings.HospitalNameAm = string.IsNullOrWhiteSpace(input.HospitalNameAm) ? settings.HospitalNameAm : input.HospitalNameAm.Trim();
         settings.MaxQueuePerDoctor = Math.Clamp(input.MaxQueuePerDoctor, 5, 200);
         settings.NoShowTimeoutMinutes = Math.Clamp(input.NoShowTimeoutMinutes, 2, 120);
         settings.ReminderLeadMinutes = Math.Clamp(input.ReminderLeadMinutes, 5, 240);
@@ -272,38 +282,27 @@ public class SuperAdminController : Controller
         if (input.DefaultConsultationFee > 0)
             settings.DefaultConsultationFee = input.DefaultConsultationFee;
 
-        if (logoFile != null && logoFile.Length > 0)
+        // Security fix: reject SVG uploads (XSS) & validate image magic bytes
+        if (await FileValidationHelper.IsValidImageAsync(logoFile))
         {
-            var ext = Path.GetExtension(logoFile.FileName).ToLowerInvariant();
-            if (ext is ".png" or ".jpg" or ".jpeg" or ".svg" or ".webp")
-            {
-                var uploadDir = Path.Combine(_env.WebRootPath, "uploads");
-                Directory.CreateDirectory(uploadDir);
-                var fileName = $"hospital_logo_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
-                var filePath = Path.Combine(uploadDir, fileName);
-                await using (var fs = new FileStream(filePath, FileMode.Create))
-                {
-                    await logoFile.CopyToAsync(fs);
-                }
-                settings.LogoPath = $"/uploads/{fileName}";
-            }
+            var ext = Path.GetExtension(logoFile!.FileName).ToLowerInvariant();
+            var uploadDir = Path.Combine(_env.WebRootPath, "uploads");
+            Directory.CreateDirectory(uploadDir);
+            var fileName = $"hospital_logo_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+            await using var fs = new FileStream(Path.Combine(uploadDir, fileName), FileMode.Create);
+            await logoFile.CopyToAsync(fs);
+            settings.LogoPath = $"/uploads/{fileName}";
         }
 
-        if (showcaseFile != null && showcaseFile.Length > 0)
+        if (await FileValidationHelper.IsValidImageAsync(showcaseFile, 10_000_000))
         {
-            var ext = Path.GetExtension(showcaseFile.FileName).ToLowerInvariant();
-            if (ext is ".png" or ".jpg" or ".jpeg" or ".svg" or ".webp")
-            {
-                var uploadDir = Path.Combine(_env.WebRootPath, "uploads");
-                Directory.CreateDirectory(uploadDir);
-                var fileName = $"hospital_showcase_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
-                var filePath = Path.Combine(uploadDir, fileName);
-                await using (var fs = new FileStream(filePath, FileMode.Create))
-                {
-                    await showcaseFile.CopyToAsync(fs);
-                }
-                settings.ShowcaseImagePath = $"/uploads/{fileName}";
-            }
+            var ext = Path.GetExtension(showcaseFile!.FileName).ToLowerInvariant();
+            var uploadDir = Path.Combine(_env.WebRootPath, "uploads");
+            Directory.CreateDirectory(uploadDir);
+            var fileName = $"hospital_showcase_{DateTime.UtcNow:yyyyMMddHHmmss}{ext}";
+            await using var fs = new FileStream(Path.Combine(uploadDir, fileName), FileMode.Create);
+            await showcaseFile.CopyToAsync(fs);
+            settings.ShowcaseImagePath = $"/uploads/{fileName}";
         }
 
         if (!string.IsNullOrWhiteSpace(input.MaintenanceMessageEn))
@@ -323,7 +322,7 @@ public class SuperAdminController : Controller
         });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Group(QueueHub.AuthenticatedGroup).SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "SystemSettingsUpdated",
             messageEn = "Hospital system settings updated.",
@@ -349,30 +348,13 @@ public class SuperAdminController : Controller
         settings.UpdatedBy = Actor;
         settings.UpdatedAt = DateTime.UtcNow;
 
-        var msgEn = settings.MaintenanceMode
-            ? "System Maintenance Mode ENABLED by Super Admin."
-            : "System Maintenance Mode DISABLED by Super Admin.";
-        var msgAm = settings.MaintenanceMode
-            ? "የስርዓት ጥገና ሁኔታ በሱፐር አድሚን ነቅቷል።"
-            : "የስርዓት ጥገና ሁኔታ በሱፐር አድሚን ተዘግቷል።";
+        var msgEn = settings.MaintenanceMode ? "System Maintenance Mode ENABLED by Super Admin." : "System Maintenance Mode DISABLED by Super Admin.";
+        var msgAm = settings.MaintenanceMode ? "የስርዓት ጥገና ሁኔታ በሱፐር አድሚን ነቅቷል።" : "የስርዓት ጥገና ሁኔታ በሱፐር አድሚን ተዘግቷል።";
 
-        _db.EventLogs.Add(new EventLog
-        {
-            EventType = "MaintenanceModeToggled",
-            EntityName = nameof(SystemSetting),
-            DescriptionEn = msgEn,
-            DescriptionAm = msgAm,
-            TriggeredBy = Actor
-        });
+        _db.EventLogs.Add(new EventLog { EventType = "MaintenanceModeToggled", EntityName = nameof(SystemSetting), DescriptionEn = msgEn, DescriptionAm = msgAm, TriggeredBy = Actor });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
-        {
-            eventType = "MaintenanceModeToggled",
-            messageEn = msgEn,
-            messageAm = msgAm
-        });
-
+        await _hub.Clients.Group(QueueHub.AuthenticatedGroup).SendAsync("ReceiveQueueUpdate", new { eventType = "MaintenanceModeToggled", messageEn = msgEn, messageAm = msgAm });
         TempData["Success"] = settings.MaintenanceMode ? _loc["MaintenanceOnMsg"] : _loc["MaintenanceOffMsg"];
         return RedirectToAction(nameof(Index));
     }
@@ -382,22 +364,11 @@ public class SuperAdminController : Controller
     public async Task<IActionResult> BlockSuspiciousUser(int userId, string? reason)
     {
         var user = await _db.AppUsers.FindAsync(userId);
-        if (user == null)
-        {
-            TempData["Error"] = _loc["UserNotFoundError"];
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (user.Email.Equals(Actor, StringComparison.OrdinalIgnoreCase))
-        {
-            TempData["Error"] = _loc["CannotBlockSelfError"];
-            return RedirectToAction(nameof(Index));
-        }
+        if (user == null) { TempData["Error"] = _loc["UserNotFoundError"]; return RedirectToAction(nameof(Index)); }
+        if (user.Email.Equals(Actor, StringComparison.OrdinalIgnoreCase)) { TempData["Error"] = _loc["CannotBlockSelfError"]; return RedirectToAction(nameof(Index)); }
 
         user.IsBlocked = !user.IsBlocked;
-        user.BlockedReason = user.IsBlocked
-            ? (string.IsNullOrWhiteSpace(reason) ? "Flagged suspicious activity" : reason.Trim())
-            : null;
+        user.BlockedReason = user.IsBlocked ? (string.IsNullOrWhiteSpace(reason) ? "Flagged suspicious activity" : reason.Trim()) : null;
         user.BlockedAt = user.IsBlocked ? DateTime.UtcNow : null;
 
         _db.EventLogs.Add(new EventLog
@@ -405,12 +376,8 @@ public class SuperAdminController : Controller
             EventType = user.IsBlocked ? "UserBlocked" : "UserUnblocked",
             EntityName = nameof(AppUser),
             EntityId = user.Id,
-            DescriptionEn = user.IsBlocked
-                ? $"User {user.Email} blocked. Reason: {user.BlockedReason}"
-                : $"User {user.Email} unblocked.",
-            DescriptionAm = user.IsBlocked
-                ? $"ተጠቃሚ {user.Email} ታግዷል። ምክንያት: {user.BlockedReason}"
-                : $"የተጠቃሚ {user.Email} እገዳ ተነስቷል።",
+            DescriptionEn = user.IsBlocked ? $"User {user.Email} blocked. Reason: {user.BlockedReason}" : $"User {user.Email} unblocked.",
+            DescriptionAm = user.IsBlocked ? $"ተጠቃሚ {user.Email} ታግዷል። ምክንያት: {user.BlockedReason}" : $"የተጠቃሚ {user.Email} እገዳ ተነስቷል።",
             TriggeredBy = Actor
         });
         await _db.SaveChangesAsync();
@@ -423,24 +390,89 @@ public class SuperAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RequestDatabaseBackup(string? notes)
     {
+        var backupFileName = await CreateBackupFileAsync(notes);
+        TempData["Success"] = $"{_loc["BackupCreatedSuccess"]} ({backupFileName})";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RestoreDatabaseBackup(int id)
+    {
+        var backup = await _db.DatabaseBackups.FindAsync(id);
+        if (backup == null || !System.IO.File.Exists(backup.FilePath))
+        {
+            TempData["Error"] = _loc["BackupNotFoundError"];
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Always take a safety pre-restore snapshot first!
+        await CreateBackupFileAsync($"Pre-restore safety snapshot before restoring {backup.BackupName}");
+
+        if (_db.Database.GetDbConnection() is Microsoft.Data.Sqlite.SqliteConnection targetConn)
+        {
+            var wasClosed = targetConn.State != System.Data.ConnectionState.Open;
+            if (wasClosed) await targetConn.OpenAsync();
+            try
+            {
+                using var sourceConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backup.FilePath};Mode=ReadOnly");
+                await sourceConn.OpenAsync();
+                sourceConn.BackupDatabase(targetConn);
+                await sourceConn.CloseAsync();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(sourceConn);
+            }
+            finally
+            {
+                if (wasClosed) await targetConn.CloseAsync();
+            }
+
+            _db.EventLogs.Add(new EventLog
+            {
+                EventType = "DatabaseRestored",
+                EntityName = nameof(DatabaseBackup),
+                EntityId = backup.Id,
+                DescriptionEn = $"Database restored from backup {backup.BackupName} by {Actor}.",
+                DescriptionAm = $"ዳታቤዙ ከምትኬ {backup.BackupName} በ{Actor} ተመልሷል።",
+                TriggeredBy = Actor
+            });
+            await _db.SaveChangesAsync();
+            TempData["Success"] = _loc.IsAmharic ? $"ዳታቤዙ ከ {backup.BackupName} ተመልሷል።" : $"Database restored from {backup.BackupName}.";
+        }
+        else
+        {
+            TempData["Error"] = _loc.IsAmharic ? "Restore የሚደገፈው ለSQLite ብቻ ነው።" : "Direct in-app restore is currently supported for SQLite only.";
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<string> CreateBackupFileAsync(string? notes)
+    {
         var backupDir = Path.Combine(_env.ContentRootPath, "Backups");
         Directory.CreateDirectory(backupDir);
 
-        var stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
+        var stamp = HospitalClock.LocalNow.ToString("yyyyMMdd_HHmmss");
         var backupFileName = $"hospital_queue_backup_{stamp}.db";
         var backupPath = Path.Combine(backupDir, backupFileName);
 
         long sizeBytes = 0;
-        const string status = "Completed";
         if (_db.Database.GetDbConnection() is Microsoft.Data.Sqlite.SqliteConnection sourceConn)
         {
-            await sourceConn.OpenAsync();
-            using var destConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupPath}");
-            await destConn.OpenAsync();
-            sourceConn.BackupDatabase(destConn);
-            await destConn.CloseAsync();
-            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(destConn);
-            sizeBytes = new FileInfo(backupPath).Length;
+            var wasClosed = sourceConn.State != System.Data.ConnectionState.Open;
+            if (wasClosed) await sourceConn.OpenAsync();
+            try
+            {
+                using var destConn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={backupPath}");
+                await destConn.OpenAsync();
+                sourceConn.BackupDatabase(destConn);
+                await destConn.CloseAsync();
+                Microsoft.Data.Sqlite.SqliteConnection.ClearPool(destConn);
+                sizeBytes = new FileInfo(backupPath).Length;
+            }
+            finally
+            {
+                if (wasClosed) await sourceConn.CloseAsync();
+            }
         }
         else
         {
@@ -448,18 +480,16 @@ public class SuperAdminController : Controller
             sizeBytes = new FileInfo(backupPath).Length;
         }
 
-        var record = new DatabaseBackup
+        _db.DatabaseBackups.Add(new DatabaseBackup
         {
             BackupName = backupFileName,
             FilePath = backupPath,
             FileSizeBytes = sizeBytes,
-            Status = status,
+            Status = "Completed",
             Notes = string.IsNullOrWhiteSpace(notes) ? "Manual SuperAdmin backup" : notes.Trim(),
             RequestedBy = Actor,
             CreatedAt = DateTime.UtcNow
-        };
-
-        _db.DatabaseBackups.Add(record);
+        });
         _db.EventLogs.Add(new EventLog
         {
             EventType = "DatabaseBackupCreated",
@@ -469,9 +499,7 @@ public class SuperAdminController : Controller
             TriggeredBy = Actor
         });
         await _db.SaveChangesAsync();
-
-        TempData["Success"] = _loc["BackupCreatedSuccess"];
-        return RedirectToAction(nameof(Index));
+        return backupFileName;
     }
 
     [HttpGet]
@@ -494,23 +522,14 @@ public class SuperAdminController : Controller
         if (!string.IsNullOrWhiteSpace(auditFilter))
         {
             var f = auditFilter.Trim();
-            logsQuery = logsQuery.Where(e =>
-                e.EventType.Contains(f) ||
-                e.DescriptionEn.Contains(f) ||
-                e.DescriptionAm.Contains(f) ||
-                e.TriggeredBy.Contains(f));
+            logsQuery = logsQuery.Where(e => e.EventType.Contains(f) || e.DescriptionEn.Contains(f) || e.DescriptionAm.Contains(f) || e.TriggeredBy.Contains(f));
         }
 
         var doctorsQuery = _db.Doctors.Include(d => d.Department).AsQueryable();
         if (!string.IsNullOrWhiteSpace(doctorSearch))
         {
             var ds = doctorSearch.Trim().ToLower();
-            doctorsQuery = doctorsQuery.Where(d =>
-                d.FullNameEn.ToLower().Contains(ds) ||
-                d.FullNameAm.ToLower().Contains(ds) ||
-                d.SpecialtyEn.ToLower().Contains(ds) ||
-                d.SpecialtyAm.ToLower().Contains(ds) ||
-                d.RoomNumber.ToLower().Contains(ds));
+            doctorsQuery = doctorsQuery.Where(d => d.FullNameEn.ToLower().Contains(ds) || d.FullNameAm.ToLower().Contains(ds) || d.SpecialtyEn.ToLower().Contains(ds) || d.RoomNumber.ToLower().Contains(ds));
         }
 
         var users = await _db.AppUsers.OrderByDescending(u => u.CreatedAt).ToListAsync();
@@ -522,21 +541,11 @@ public class SuperAdminController : Controller
             AdminUsers = users.Where(u => u.Role is UserRole.SuperAdmin or UserRole.OperationsAdmin or UserRole.SupportAdmin).ToList(),
             AllUsers = users,
             RolePermissions = await _db.RolePermissions.OrderBy(r => r.Role).ThenBy(r => r.PermissionKey).ToListAsync(),
-            AuditLogs = await logsQuery.OrderByDescending(e => e.OccurredAt).Take(60).ToListAsync(),
+            AuditLogs = await logsQuery.OrderByDescending(e => e.OccurredAt).Take(80).ToListAsync(),
             Backups = await _db.DatabaseBackups.OrderByDescending(b => b.CreatedAt).Take(20).ToListAsync(),
             Doctors = await doctorsQuery.OrderBy(d => d.FullNameEn).ToListAsync(),
-            Referrals = await _db.Referrals
-                .Include(r => r.Patient)
-                .Include(r => r.FromDoctor)
-                .Include(r => r.ToDoctor)
-                .OrderByDescending(r => r.CreatedAt)
-                .Take(40)
-                .ToListAsync(),
-            ReceivedReports = await _db.ReportDeliveries
-                .Where(rd => rd.RecipientRole == UserRole.SuperAdmin)
-                .OrderByDescending(rd => rd.DeliveredAt)
-                .Take(30)
-                .ToListAsync(),
+            Referrals = await _db.Referrals.Include(r => r.Patient).Include(r => r.FromDoctor).Include(r => r.ToDoctor).OrderByDescending(r => r.CreatedAt).Take(40).ToListAsync(),
+            ReceivedReports = await _db.ReportDeliveries.Where(rd => rd.RecipientRole == UserRole.SuperAdmin).OrderByDescending(rd => rd.DeliveredAt).Take(30).ToListAsync(),
             Health = await GetSystemHealthAsync(),
             AuditFilter = auditFilter,
             DoctorSearch = doctorSearch
@@ -550,6 +559,7 @@ public class SuperAdminController : Controller
         long dbSize = System.IO.File.Exists(dbPath) ? new FileInfo(dbPath).Length : 0;
         var proc = System.Diagnostics.Process.GetCurrentProcess();
         var settings = await _db.SystemSettings.FirstOrDefaultAsync();
+        var today = HospitalClock.Today;
 
         return new SystemHealthSnapshot
         {
@@ -559,7 +569,7 @@ public class SuperAdminController : Controller
             Uptime = DateTime.UtcNow - _health.StartedAtUtc,
             TotalUsers = await _db.AppUsers.CountAsync(),
             BlockedUsers = await _db.AppUsers.CountAsync(u => u.IsBlocked),
-            ActiveQueueCount = await _db.QueueTickets.CountAsync(q => q.Status == QueueStatus.Waiting || q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation),
+            ActiveQueueCount = await _db.QueueTickets.CountAsync(q => q.VisitDate == today && (q.Status == QueueStatus.Waiting || q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation)),
             TotalAuditLogs = await _db.EventLogs.CountAsync(),
             TimeoutWorkerLastBeat = _health.TimeoutWorkerLastBeat,
             ReminderWorkerLastBeat = _health.ReminderWorkerLastBeat,

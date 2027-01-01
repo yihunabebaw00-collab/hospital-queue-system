@@ -43,7 +43,7 @@ public class DomainEventSubscribers
 
         _logger.LogInformation("Domain Event {EventName}: Doctor #{DoctorId}", e.EventName, e.DoctorId);
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-OperationsAdmin", "role-SuperAdmin", "role-Receptionist", "role-Doctor").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = e.EventName,
             doctorId = e.DoctorId,
@@ -67,7 +67,7 @@ public class DomainEventSubscribers
         });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-SupportAdmin", "role-SuperAdmin").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "reportRequested",
             reportId = e.ReportId,
@@ -188,7 +188,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-SupportAdmin", "role-SuperAdmin", "role-OperationsAdmin", "role-Doctor").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "reportGenerated",
             reportId = e.ReportId,
@@ -271,7 +271,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-OperationsAdmin", "role-Doctor", "role-SuperAdmin").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "referralCreated",
             referenceCode = e.ReferenceCode,
@@ -342,7 +342,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-OperationsAdmin", "role-Doctor", "role-SuperAdmin").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = e.EventName,
             referenceCode = e.ReferenceCode,
@@ -370,10 +370,10 @@ public class DomainEventSubscribers
         BillingInvoice? invoice = null;
         if (!e.CoveredFree)
         {
-        var invCount = await _db.BillingInvoices.CountAsync() + 1001;
+        var invCode = $"INV-{HospitalClock.LocalNow:yyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         invoice = new BillingInvoice
         {
-            InvoiceNumber = $"INV-{invCount}-{Random.Shared.Next(10, 99)}",
+            InvoiceNumber = invCode,
             PatientId = e.PatientId,
             Category = InvoiceCategory.Pharmacy,
             Description = $"{e.MedicationNameEn} x{e.Quantity} ({e.PrescriptionCode})",
@@ -453,7 +453,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-Pharmacist", "role-FinanceOfficer", "role-Doctor").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "prescriptionCreated",
             referenceCode = e.PrescriptionCode,
@@ -505,7 +505,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-Pharmacist", "role-OperationsAdmin", "role-Doctor").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "medicationDispensed",
             referenceCode = e.PrescriptionCode,
@@ -565,7 +565,7 @@ public class DomainEventSubscribers
 
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        await _hub.Clients.Groups("role-FinanceOfficer", "role-Pharmacist", "role-Doctor", "role-LabTechnician").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = e.EventName,
             referenceCode = e.InvoiceNumber,

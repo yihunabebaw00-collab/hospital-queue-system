@@ -26,13 +26,8 @@ public class HomeController : Controller
     {
         var vm = new HomeViewModel
         {
-            Slides = await _db.HomeSlides
-                .OrderBy(s => s.SortOrder).ThenBy(s => s.Id)
-                .ToListAsync(),
-            Departments = await _db.Departments
-                .Include(d => d.Doctors.Where(doc => doc.IsActive))
-                .OrderBy(d => d.NameEn)
-                .ToListAsync(),
+            Slides = await _db.HomeSlides.OrderBy(s => s.SortOrder).ThenBy(s => s.Id).ToListAsync(),
+            Departments = await _db.Departments.Include(d => d.Doctors.Where(doc => doc.IsActive)).OrderBy(d => d.NameEn).ToListAsync(),
             Settings = await _db.SystemSettings.FirstOrDefaultAsync() ?? new SystemSetting()
         };
 
@@ -43,35 +38,19 @@ public class HomeController : Controller
 
     public IActionResult Faq() => View();
 
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public IActionResult Error() => View();
+
     public async Task<IActionResult> Services()
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = HospitalClock.Today;
         var vm = new ServicesViewModel
         {
-            Departments = await _db.Departments
-                .Include(d => d.Doctors.Where(doc => doc.IsActive))
-                .OrderBy(d => d.NameEn)
-                .ToListAsync(),
-            Doctors = await _db.Doctors
-                .Include(d => d.Department)
-                .Where(d => d.IsActive)
-                .OrderBy(d => d.FullNameEn)
-                .ToListAsync(),
-            Schedules = await _db.DoctorSchedules
-                .Include(s => s.Doctor)
-                .Where(s => s.IsWorkingDay)
-                .OrderBy(s => s.DoctorId)
-                .ThenBy(s => s.DayOfWeek)
-                .ToListAsync(),
-            UpcomingHolidays = await _db.Holidays
-                .Where(h => h.HolidayDate >= today)
-                .OrderBy(h => h.HolidayDate)
-                .Take(10)
-                .ToListAsync(),
-            AvailableMedications = await _db.Medications
-                .Where(m => m.IsActive && m.StockQuantity > 0)
-                .OrderBy(m => m.NameEn)
-                .ToListAsync(),
+            Departments = await _db.Departments.Include(d => d.Doctors.Where(doc => doc.IsActive)).OrderBy(d => d.NameEn).ToListAsync(),
+            Doctors = await _db.Doctors.Include(d => d.Department).Where(d => d.IsActive).OrderBy(d => d.FullNameEn).ToListAsync(),
+            Schedules = await _db.DoctorSchedules.Include(s => s.Doctor).Where(s => s.IsWorkingDay).OrderBy(s => s.DoctorId).ThenBy(s => s.DayOfWeek).ToListAsync(),
+            UpcomingHolidays = await _db.Holidays.Where(h => h.HolidayDate >= today).OrderBy(h => h.HolidayDate).Take(10).ToListAsync(),
+            AvailableMedications = await _db.Medications.Where(m => m.IsActive && m.StockQuantity > 0).OrderBy(m => m.NameEn).ToListAsync(),
             Settings = await _db.SystemSettings.FirstOrDefaultAsync() ?? new SystemSetting()
         };
 
@@ -82,15 +61,8 @@ public class HomeController : Controller
     {
         var vm = new DepartmentsViewModel
         {
-            Departments = await _db.Departments
-                .Include(d => d.Doctors.Where(doc => doc.IsActive))
-                .OrderBy(d => d.NameEn)
-                .ToListAsync(),
-            Doctors = await _db.Doctors
-                .Include(d => d.Department)
-                .Where(d => d.IsActive)
-                .OrderBy(d => d.FullNameEn)
-                .ToListAsync(),
+            Departments = await _db.Departments.Include(d => d.Doctors.Where(doc => doc.IsActive)).OrderBy(d => d.NameEn).ToListAsync(),
+            Doctors = await _db.Doctors.Include(d => d.Department).Where(d => d.IsActive).OrderBy(d => d.FullNameEn).ToListAsync(),
             SelectedSlug = string.IsNullOrWhiteSpace(dept) ? "opd" : dept.Trim().ToLowerInvariant()
         };
 
@@ -110,12 +82,23 @@ public class HomeController : Controller
             return View(input);
         }
 
+        // Basic anti-spam duplicate check (same email within last 2 minutes)
+        var cutoff = DateTime.UtcNow.AddMinutes(-2);
+        var emailNorm = input.Email.Trim().ToLowerInvariant();
+        if (await _db.ContactMessages.AnyAsync(c => c.Email.ToLower() == emailNorm && c.SubmittedAt >= cutoff))
+        {
+            TempData["Error"] = _loc.IsAmharic
+                ? "እባክዎ ሌላ መልእክት ከመላክዎ በፊት ጥቂት ደቂቃ ይጠብቁ።"
+                : "Please wait a couple of minutes before submitting another message.";
+            return View(input);
+        }
+
         var msg = new ContactMessage
         {
             FirstName = input.FirstName.Trim(),
             LastName = input.LastName.Trim(),
             Phone = input.Phone.Trim(),
-            Email = input.Email.Trim(),
+            Email = emailNorm,
             Message = input.Message.Trim(),
             SubmittedAt = DateTime.UtcNow
         };
@@ -143,7 +126,8 @@ public class HomeController : Controller
         });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        // Scope strictly to SupportAdmin (never broadcast contact inquiries to public clients!)
+        await _hub.Clients.Groups("role-SupportAdmin", "role-SuperAdmin").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "contactMessageReceived",
             messageEn = $"New contact inquiry from {msg.FirstName} {msg.LastName}",
@@ -155,13 +139,14 @@ public class HomeController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public IActionResult SetLanguage(string culture, string? returnUrl)
     {
         var safeCulture = culture == "am" ? "am" : "en";
         Response.Cookies.Append(
             CookieRequestCultureProvider.DefaultCookieName,
             CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(safeCulture)),
-            new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true }
+            new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(1), IsEssential = true, SameSite = SameSiteMode.Lax }
         );
 
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))

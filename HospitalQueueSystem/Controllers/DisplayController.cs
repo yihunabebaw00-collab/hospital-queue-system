@@ -17,20 +17,22 @@ public class DisplayController : Controller
         _loc = loc;
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(string? dept = null)
     {
-        var vm = await BuildBoardModelAsync();
+        var vm = await BuildBoardModelAsync(dept);
         return View(vm);
     }
 
     [HttpGet]
-    public async Task<IActionResult> BoardData()
+    public async Task<IActionResult> BoardData(string? dept = null)
     {
         var isAm = _loc.IsAmharic;
-        var vm = await BuildBoardModelAsync();
+        var vm = await BuildBoardModelAsync(dept);
 
         return Json(new
         {
+            localTime = HospitalClock.LocalNow.ToString("HH:mm:ss"),
+            ethiopianDate = HospitalClock.FormatEthiopianNow(isAm),
             nowServing = vm.NowServing.Select(t => new
             {
                 ticketNumber = t.TicketNumber,
@@ -46,29 +48,37 @@ public class DisplayController : Controller
                 roomNumber = t.RoomNumber,
                 departmentName = t.Department?.GetName(isAm) ?? "",
                 priority = _loc.PriorityText(t.Priority),
-                priorityKey = t.Priority.ToString()
+                priorityKey = t.Priority.ToString(),
+                waitMinutes = Math.Max(0, (int)(DateTime.UtcNow - t.JoinedAt).TotalMinutes)
             })
         });
     }
 
-    private async Task<DisplayBoardViewModel> BuildBoardModelAsync()
+    private async Task<DisplayBoardViewModel> BuildBoardModelAsync(string? dept)
     {
+        var today = HospitalClock.Today;
+        var normDept = string.IsNullOrWhiteSpace(dept) ? null : dept.Trim().ToUpperInvariant();
+
+        var servingQuery = _db.QueueTickets
+            .Include(q => q.Doctor)
+            .Include(q => q.Department)
+            .Where(q => q.VisitDate == today && (q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation));
+
+        var upNextQuery = _db.QueueTickets
+            .Include(q => q.Department)
+            .Where(q => q.VisitDate == today && q.Status == QueueStatus.Waiting);
+
+        if (normDept != null)
+        {
+            servingQuery = servingQuery.Where(q => q.Department != null && q.Department.Code.ToUpper() == normDept);
+            upNextQuery = upNextQuery.Where(q => q.Department != null && q.Department.Code.ToUpper() == normDept);
+        }
+
         return new DisplayBoardViewModel
         {
-            NowServing = await _db.QueueTickets
-                .Include(q => q.Doctor)
-                .Include(q => q.Department)
-                .Where(q => q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation)
-                .OrderByDescending(q => q.CalledAt)
-                .Take(6)
-                .ToListAsync(),
-            UpNext = await _db.QueueTickets
-                .Include(q => q.Department)
-                .Where(q => q.Status == QueueStatus.Waiting)
-                .OrderByDescending(q => q.Priority)
-                .ThenBy(q => q.JoinedAt)
-                .Take(8)
-                .ToListAsync(),
+            SelectedDepartmentCode = normDept,
+            NowServing = await servingQuery.OrderByDescending(q => q.CalledAt).Take(6).ToListAsync(),
+            UpNext = await upNextQuery.OrderByDescending(q => q.Priority).ThenBy(q => q.JoinedAt).Take(10).ToListAsync(),
             Departments = await _db.Departments.OrderBy(d => d.NameEn).ToListAsync()
         };
     }

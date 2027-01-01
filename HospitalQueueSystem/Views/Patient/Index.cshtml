@@ -57,6 +57,10 @@
                         <span class="admin-nav-link-label">💊 @Loc["MyPrescriptionsTitle"]</span>
                         <span class="admin-count-pill">@Model.Prescriptions.Count</span>
                     </button>
+                    <button type="button" class="admin-nav-link" data-panel="pat-labs">
+                        <span class="admin-nav-link-label">🧪 @(isAm ? "የላብራቶሪ ውጤቶች" : "Lab Results")</span>
+                        <span class="admin-count-pill">@Model.LabOrders.Count</span>
+                    </button>
                     <button type="button" class="admin-nav-link" data-panel="pat-invoices">
                         <span class="admin-nav-link-label">💳 @Loc["MyInvoicesTitle"]</span>
                         <span class="admin-count-pill">@Model.Invoices.Count</span>
@@ -123,7 +127,7 @@
                 <form asp-action="Book" method="post" class="admin-form-card">
                     <div class="admin-form-card-head">
                         <span>🗓️ @Loc["BookAppointment"]</span>
-                        <a href="#pat-appointments" class="btn btn-outline btn-sm" data-jump-panel="pat-appointments">View My Appointments →</a>
+                        <a href="#pat-appointments" class="btn btn-outline btn-sm" data-jump-panel="pat-appointments">@(isAm ? "ቀጠሮዎቼን እይ →" : "View My Appointments →")</a>
                     </div>
                     <table class="admin-form-table">
                         <tbody>
@@ -159,10 +163,10 @@
                             </tr>
                             <tr>
                                 <th>@Loc["AppointmentDate"]</th>
-                                <td><input asp-for="BookingInput.AppointmentDate" type="date" class="form-control" required /></td>
+                                <td><input asp-for="BookingInput.AppointmentDate" id="booking-date-input" type="date" class="form-control" min="@HospitalClock.Today.ToString("yyyy-MM-dd")" required /></td>
                                 <th>@Loc["TimeSlot"]</th>
                                 <td>
-                                    <select asp-for="BookingInput.TimeSlot" class="form-control" required>
+                                    <select asp-for="BookingInput.TimeSlot" id="booking-slot-select" class="form-control" required>
                                         @foreach (var slot in AppointmentService.DefaultTimeSlots)
                                         {
                                             <option value="@slot">@slot</option>
@@ -515,6 +519,74 @@
                 }
             </div>
         </section>
+        <!-- PANEL: Lab Results -->
+        <section class="admin-panel" data-panel="pat-labs">
+            <div class="admin-panel-header">
+                <div class="admin-panel-title-wrap">
+                    <span class="admin-panel-icon">🧪</span>
+                    <div><h2>@(isAm ? "የላብራቶሪ ውጤቶች" : "My Laboratory Results")</h2></div>
+                </div>
+            </div>
+            <div class="admin-panel-body">
+                @if (Model.LabOrders.Count == 0)
+                {
+                    <div class="admin-empty-state">@(isAm ? "እስካሁን የላብራቶሪ ውጤት የለም።" : "No laboratory orders yet.")</div>
+                }
+                else
+                {
+                    <div class="admin-table-wrap scroll-y">
+                        <table class="admin-data-table">
+                            <thead>
+                                <tr>
+                                    <th class="admin-row-num">#</th>
+                                    <th>@(isAm ? "ኮድ" : "Order Code")</th>
+                                    <th>@(isAm ? "ምርመራ" : "Test")</th>
+                                    <th>@Loc["Doctor"]</th>
+                                    <th>@Loc["Status"]</th>
+                                    <th>@(isAm ? "ውጤት" : "Result")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @{ var li = 1; }
+                                @foreach (var l in Model.LabOrders)
+                                {
+                                    <tr>
+                                        <td class="admin-row-num">@(li++)</td>
+                                        <td><strong>@l.OrderCode</strong></td>
+                                        <td>@l.TestName</td>
+                                        <td>@l.Doctor?.GetName(isAm)</td>
+                                        <td><span class="badge @(l.Status == LabOrderStatus.Completed ? "badge-serving" : l.Status == LabOrderStatus.Rejected ? "badge-emergency" : "badge-normal")">@l.Status</span></td>
+                                        <td>
+                                            @if (l.Status == LabOrderStatus.Completed)
+                                            {
+                                                <span>@(l.IsAbnormal ? "⚠️ " : "")@l.Result</span>
+                                                @if (!string.IsNullOrWhiteSpace(l.ReferenceRange))
+                                                {
+                                                    <small style="color:var(--muted); display:block;">Ref: @l.ReferenceRange</small>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(l.AttachmentPath))
+                                                {
+                                                    <a href="@l.AttachmentPath" target="_blank" class="btn btn-outline btn-sm">📎 File</a>
+                                                }
+                                            }
+                                            else if (l.Status == LabOrderStatus.Rejected)
+                                            {
+                                                <span>@l.SpecimenRejectedReason</span>
+                                            }
+                                            else
+                                            {
+                                                <span style="color:var(--muted);">—</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+
     </div>
 </div>
 
@@ -523,6 +595,23 @@
 <script>
     const deptSelect = document.getElementById("dept-select");
     const docSelect = document.getElementById("doctor-select");
+    const dateInput = document.getElementById("booking-date-input");
+    const slotSelect = document.getElementById("booking-slot-select");
+
+    async function loadAvailableSlots() {
+        if (!docSelect || !dateInput || !slotSelect || !docSelect.value || !dateInput.value) return;
+        try {
+            const res = await fetch(`/Patient/AvailableSlots?doctorId=${encodeURIComponent(docSelect.value)}&date=${encodeURIComponent(dateInput.value)}`);
+            if (!res.ok) return;
+            const data = await res.json();
+            const slots = data.slots || [];
+            if (slots.length === 0) {
+                slotSelect.innerHTML = `<option value="">@(isAm ? "ክፍት ሰዓት የለም" : "No available slots")</option>`;
+            } else {
+                slotSelect.innerHTML = slots.map(s => `<option value="${s}">${s}</option>`).join("");
+            }
+        } catch {}
+    }
 
     function filterDoctorsByDepartment() {
         if (!deptSelect || !docSelect) return;
@@ -535,17 +624,20 @@
             if (match && !firstVisible) firstVisible = opt;
         });
         if (firstVisible) docSelect.value = firstVisible.value;
+        loadAvailableSlots();
     }
 
     if (deptSelect) {
         deptSelect.addEventListener("change", filterDoctorsByDepartment);
         filterDoctorsByDepartment();
     }
+    if (docSelect) docSelect.addEventListener("change", loadAvailableSlots);
+    if (dateInput) dateInput.addEventListener("change", loadAvailableSlots);
 
     window.onHospitalQueueUpdated = function () {
         const activeTag = document.activeElement?.tagName?.toUpperCase();
         if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
-        setTimeout(() => location.reload(), 1200);
+        setTimeout(() => location.reload(), 4000);
     };
 </script>
 }

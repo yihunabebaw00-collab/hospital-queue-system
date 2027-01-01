@@ -20,6 +20,8 @@ public class SupportAdminController : Controller
     private readonly HospitalEventEmitter _emitter;
     private readonly ReportGenerator _reportGenerator;
     private readonly LocalizationService _loc;
+    private readonly CodeGenerator _codes;
+    private readonly PermissionService _permissions;
     private readonly IHubContext<QueueHub> _hub;
 
     public SupportAdminController(
@@ -28,6 +30,8 @@ public class SupportAdminController : Controller
         HospitalEventEmitter emitter,
         ReportGenerator reportGenerator,
         LocalizationService loc,
+        CodeGenerator codes,
+        PermissionService permissions,
         IHubContext<QueueHub> hub)
     {
         _db = db;
@@ -35,6 +39,8 @@ public class SupportAdminController : Controller
         _emitter = emitter;
         _reportGenerator = reportGenerator;
         _loc = loc;
+        _codes = codes;
+        _permissions = permissions;
         _hub = hub;
     }
 
@@ -64,6 +70,9 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CreateUser(SupportCreateUserInput input)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ManageUsers"))
+            return RedirectToAction("AccessDenied", "Account");
+
         if (!ModelState.IsValid)
         {
             TempData["Error"] = _loc["InvalidInputError"];
@@ -77,10 +86,43 @@ public class SupportAdminController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        // SupportAdmin handles non-admin users only (SuperAdmin handles Admin accounts — zero overlap)
         var targetRole = input.Role;
         if (targetRole is UserRole.SuperAdmin or UserRole.OperationsAdmin or UserRole.SupportAdmin)
             targetRole = UserRole.Patient;
+
+        int? linkedDoctorId = null;
+        int? linkedPatientId = null;
+
+        // Proper linking fix: never leave Doctor/Patient accounts orphaned!
+        if (targetRole == UserRole.Doctor)
+        {
+            if (input.DoctorId.HasValue && await _db.Doctors.AnyAsync(d => d.Id == input.DoctorId.Value))
+            {
+                linkedDoctorId = input.DoctorId.Value;
+            }
+            else
+            {
+                TempData["Error"] = _loc.IsAmharic ? "ለዶክተር መለያ የሚያያዝ ዶክተር ይምረጡ።" : "Please select a Doctor profile to link this account.";
+                return RedirectToAction(nameof(Index));
+            }
+        }
+        else if (targetRole == UserRole.Patient)
+        {
+            var phone = HospitalClock.IsValidEthiopianPhone(input.PhoneNumber)
+                ? HospitalClock.NormalizePhone(input.PhoneNumber)
+                : input.PhoneNumber.Trim();
+            var patient = new Patient
+            {
+                MedicalRecordNumber = await _codes.NextMrnAsync(),
+                FullName = input.FullName.Trim(),
+                PhoneNumber = phone,
+                Email = email,
+                PreferredLanguage = input.PreferredLanguage == "am" ? "am" : "en"
+            };
+            _db.Patients.Add(patient);
+            await _db.SaveChangesAsync();
+            linkedPatientId = patient.Id;
+        }
 
         var user = new AppUser
         {
@@ -88,6 +130,8 @@ public class SupportAdminController : Controller
             Email = email,
             PhoneNumber = input.PhoneNumber.Trim(),
             Role = targetRole,
+            DoctorId = linkedDoctorId,
+            PatientId = linkedPatientId,
             PreferredLanguage = input.PreferredLanguage == "am" ? "am" : "en",
             IsActive = true
         };
@@ -112,6 +156,9 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateUser(int userId, string fullName, string phoneNumber, UserRole role, string preferredLanguage, bool isActive)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ManageUsers"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var user = await _db.AppUsers.FindAsync(userId);
         if (user == null)
         {
@@ -151,6 +198,9 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteUser(int userId)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ManageUsers"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var user = await _db.AppUsers.FindAsync(userId);
         if (user == null)
         {
@@ -184,20 +234,27 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ResetUserPassword(int userId, string newPassword)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ManageUsers"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var user = await _db.AppUsers.FindAsync(userId);
-        if (user == null || string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 6)
+        if (user == null || !AuthService.IsStrongPassword(newPassword))
         {
             TempData["Error"] = _loc["InvalidPasswordResetError"];
             return RedirectToAction(nameof(Index));
         }
 
-        if (user.Role == UserRole.SuperAdmin)
+        // Security fix: SupportAdmin CANNOT reset passwords for ANY admin role!
+        if (user.Role is UserRole.SuperAdmin or UserRole.OperationsAdmin or UserRole.SupportAdmin)
         {
             TempData["Error"] = _loc["CannotDeleteProtectedUserError"];
             return RedirectToAction(nameof(Index));
         }
 
         user.PasswordHash = _auth.HashPassword(user, newPassword);
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
+
         _db.EventLogs.Add(new EventLog
         {
             EventType = "PasswordReset",
@@ -217,6 +274,9 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> RequestReport(string reportType, DateOnly dateFrom, DateOnly dateTo)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ReportsAndNotifications"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var normalizedType = string.IsNullOrWhiteSpace(reportType) ? "DoctorPerformance" : reportType.Trim();
         var (titleEn, titleAm) = normalizedType switch
         {
@@ -226,18 +286,17 @@ public class SupportAdminController : Controller
             "AverageWaitingTime" => ("Average Waiting Time Report", "አማካይ የጥበቃ ጊዜ ሪፖርት"),
             "FinanceReport" => ("Finance Revenue Report", "የፋይናንስ ገቢ ሪፖርት"),
             "PharmacyReport" => ("Pharmacy Dispensing & Stock Report", "የፋርማሲ እና ክምችት ሪፖርት"),
-            "QueuePerformance" => ("Average Waiting Time Report", "አማካይ የጥበቃ ጊዜ ሪፖርት"),
-            "DoctorUtilization" => ("Doctor Performance Report", "የሐኪም አፈጻጸም ሪፖርት"),
             _ => ("Appointments Report", "የቀጠሮ ሪፖርት")
         };
 
+        var today = HospitalClock.Today;
         var report = new SystemReport
         {
             ReportType = normalizedType,
             TitleEn = titleEn,
             TitleAm = titleAm,
-            DateFrom = dateFrom == default ? DateOnly.FromDateTime(DateTime.Today.AddDays(-7)) : dateFrom,
-            DateTo = dateTo == default ? DateOnly.FromDateTime(DateTime.Today) : dateTo,
+            DateFrom = dateFrom == default ? today.AddDays(-7) : dateFrom,
+            DateTo = dateTo == default ? today : dateTo,
             Status = ReportStatus.Requested,
             RequestedBy = Actor,
             CreatedAt = DateTime.UtcNow
@@ -246,7 +305,6 @@ public class SupportAdminController : Controller
         _db.SystemReports.Add(report);
         await _db.SaveChangesAsync();
 
-        // Emit reportRequested -> queued to ReportGenerationWorker (async background) -> emits reportGenerated
         await _emitter.EmitReportRequestedAsync(new ReportEventArgs
         {
             EventName = "reportRequested",
@@ -315,17 +373,17 @@ public class SupportAdminController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var preamble = Encoding.UTF8.GetPreamble();
-        var body = Encoding.UTF8.GetBytes(report.ContentCsv);
-        var bytes = preamble.Concat(body).ToArray();
-        var fileName = $"{report.ReportType}_{report.Id}_{DateTime.UtcNow:yyyyMMdd}.csv";
-        return File(bytes, "text/csv; charset=utf-8", fileName);
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(report.ContentCsv)).ToArray();
+        return File(bytes, "text/csv; charset=utf-8", $"{report.ReportType}_{report.Id}_{HospitalClock.Today:yyyyMMdd}.csv");
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SendBroadcastNotification(string titleEn, string titleAm, string messageEn, string messageAm, UserRole? targetRole)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ReportsAndNotifications"))
+            return RedirectToAction("AccessDenied", "Account");
+
         if (string.IsNullOrWhiteSpace(titleEn) || string.IsNullOrWhiteSpace(messageEn))
         {
             TempData["Error"] = _loc["InvalidInputError"];
@@ -356,7 +414,8 @@ public class SupportAdminController : Controller
         });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        var targetGroup = targetRole.HasValue ? $"role-{targetRole.Value}" : QueueHub.AuthenticatedGroup;
+        await _hub.Clients.Group(targetGroup).SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "BroadcastNotification",
             messageEn = $"{record.TitleEn}: {record.MessageEn}",
@@ -371,6 +430,9 @@ public class SupportAdminController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SendTargetedNotification(int targetUserId, string titleEn, string titleAm, string messageEn, string messageAm)
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.SupportAdmin, "ReportsAndNotifications"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var target = await _db.AppUsers.FindAsync(targetUserId);
         if (target == null || string.IsNullOrWhiteSpace(titleEn) || string.IsNullOrWhiteSpace(messageEn))
         {
@@ -404,11 +466,12 @@ public class SupportAdminController : Controller
         });
         await _db.SaveChangesAsync();
 
-        await _hub.Clients.All.SendAsync("ReceiveQueueUpdate", new
+        // Privacy fix: send strictly to the recipient user's SignalR group ONLY!
+        await _hub.Clients.Group($"user-{target.Id}").SendAsync("ReceiveQueueUpdate", new
         {
             eventType = "TargetedNotification",
-            messageEn = $"[{target.FullName}] {record.TitleEn}: {record.MessageEn}",
-            messageAm = $"[{target.FullName}] {record.TitleAm}: {record.MessageAm}"
+            messageEn = $"{record.TitleEn}: {record.MessageEn}",
+            messageAm = $"{record.TitleAm}: {record.MessageAm}"
         });
 
         TempData["Success"] = _loc["NotificationSentSuccess"];
@@ -418,40 +481,28 @@ public class SupportAdminController : Controller
     private async Task<SupportAdminViewModel> BuildViewModelAsync(string? search, string? roleFilter, string? doctorSearch)
     {
         var usersQuery = _db.AppUsers.AsQueryable();
-
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim().ToLower();
-            usersQuery = usersQuery.Where(u =>
-                u.FullName.ToLower().Contains(s) ||
-                u.Email.ToLower().Contains(s) ||
-                u.PhoneNumber.ToLower().Contains(s));
+            usersQuery = usersQuery.Where(u => u.FullName.ToLower().Contains(s) || u.Email.ToLower().Contains(s) || u.PhoneNumber.ToLower().Contains(s));
         }
-
         if (!string.IsNullOrWhiteSpace(roleFilter) && Enum.TryParse<UserRole>(roleFilter, out var parsedRole))
-        {
             usersQuery = usersQuery.Where(u => u.Role == parsedRole);
-        }
 
         var doctorsQuery = _db.Doctors.Include(d => d.Department).AsQueryable();
         if (!string.IsNullOrWhiteSpace(doctorSearch))
         {
             var ds = doctorSearch.Trim().ToLower();
-            doctorsQuery = doctorsQuery.Where(d =>
-                d.FullNameEn.ToLower().Contains(ds) ||
-                d.FullNameAm.ToLower().Contains(ds) ||
-                d.SpecialtyEn.ToLower().Contains(ds) ||
-                d.SpecialtyAm.ToLower().Contains(ds) ||
-                d.RoomNumber.ToLower().Contains(ds));
+            doctorsQuery = doctorsQuery.Where(d => d.FullNameEn.ToLower().Contains(ds) || d.FullNameAm.ToLower().Contains(ds) || d.SpecialtyEn.ToLower().Contains(ds) || d.RoomNumber.ToLower().Contains(ds));
         }
 
         return new SupportAdminViewModel
         {
-            Users = await usersQuery.OrderByDescending(u => u.CreatedAt).ToListAsync(),
-            Reports = await _db.SystemReports.OrderByDescending(r => r.CreatedAt).Take(30).ToListAsync(),
+            Users = await usersQuery.OrderByDescending(u => u.CreatedAt).Take(100).ToListAsync(),
+            Reports = await _db.SystemReports.OrderByDescending(r => r.CreatedAt).Take(40).ToListAsync(),
             Notifications = await _db.Notifications.OrderByDescending(n => n.SentAt).Take(50).ToListAsync(),
             Doctors = await doctorsQuery.OrderBy(d => d.FullNameEn).ToListAsync(),
-            ContactMessages = await _db.ContactMessages.OrderByDescending(c => c.SubmittedAt).Take(30).ToListAsync(),
+            ContactMessages = await _db.ContactMessages.OrderByDescending(c => c.SubmittedAt).Take(40).ToListAsync(),
             UserSearch = search,
             RoleFilter = roleFilter,
             DoctorSearch = doctorSearch

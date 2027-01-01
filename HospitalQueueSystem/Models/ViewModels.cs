@@ -44,6 +44,9 @@ public class PatientPortalViewModel
     public List<NotificationRecord> Notifications { get; set; } = new();
     public List<Prescription> Prescriptions { get; set; } = new();
     public List<BillingInvoice> Invoices { get; set; } = new();
+    public List<LabOrder> LabOrders { get; set; } = new();
+    public List<QueueTicket> PastVisits { get; set; } = new();
+    public Patient? PatientProfile { get; set; }
     public string? SearchPhone { get; set; }
     public BookAppointmentInput BookingInput { get; set; } = new();
 }
@@ -213,6 +216,7 @@ public class DisplayBoardViewModel
     public List<QueueTicket> NowServing { get; set; } = new();
     public List<QueueTicket> UpNext { get; set; } = new();
     public List<Department> Departments { get; set; } = new();
+    public string? SelectedDepartmentCode { get; set; }
 }
 
 public class ServicesViewModel
@@ -248,13 +252,25 @@ public class RegisterInput
     [Required, MaxLength(30)]
     public string PhoneNumber { get; set; } = string.Empty;
 
-    [Required, MinLength(6)]
+    [Required, MinLength(8)]
     public string Password { get; set; } = string.Empty;
 
     [Required, Compare(nameof(Password))]
     public string ConfirmPassword { get; set; } = string.Empty;
 
     public string PreferredLanguage { get; set; } = "en";
+}
+
+public class ChangePasswordInput
+{
+    [Required]
+    public string CurrentPassword { get; set; } = string.Empty;
+
+    [Required, MinLength(8)]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required, Compare(nameof(NewPassword))]
+    public string ConfirmPassword { get; set; } = string.Empty;
 }
 
 public class SuperAdminViewModel
@@ -321,6 +337,7 @@ public class OperationsAdminViewModel
     public List<NotificationRecord> Notifications { get; set; } = new();
     public List<Medication> Medications { get; set; } = new();
     public List<BillingInvoice> RecentInvoices { get; set; } = new();
+    public List<LabTest> LabTests { get; set; } = new();
 }
 
 public class RegisterDoctorInput
@@ -346,6 +363,9 @@ public class RegisterDoctorInput
     [EmailAddress]
     public string? LoginEmail { get; set; }
     public string? LoginPassword { get; set; }
+
+    [MaxLength(30)]
+    public string? PhoneNumber { get; set; }
 }
 
 public class SupportAdminViewModel
@@ -364,6 +384,10 @@ public class FinanceDashboardViewModel
 {
     public decimal TotalCollected { get; set; }
     public decimal TodayCollected { get; set; }
+    public decimal TodayCashCollected { get; set; }
+    public decimal TodayCardCollected { get; set; }
+    public decimal TodayMobileCollected { get; set; }
+    public decimal TodayInsuranceCollected { get; set; }
     public decimal PendingAmount { get; set; }
     public int PaidCount { get; set; }
     public int PendingCount { get; set; }
@@ -385,6 +409,7 @@ public class PharmacyDashboardViewModel
     public List<Prescription> Prescriptions { get; set; } = new();
     public List<Medication> Medications { get; set; } = new();
     public List<BillingInvoice> PharmacyInvoices { get; set; } = new();
+    public List<StockMovement> RecentStockMovements { get; set; } = new();
     public List<NotificationRecord> Notifications { get; set; } = new();
     public string? StatusFilter { get; set; }
 }
@@ -405,4 +430,5 @@ public class SupportCreateUserInput
 
     public UserRole Role { get; set; } = UserRole.Patient;
     public string PreferredLanguage { get; set; } = "en";
+    public int? DoctorId { get; set; }
 }

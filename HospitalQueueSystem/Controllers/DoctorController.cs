@@ -19,6 +19,8 @@ public class DoctorController : Controller
     private readonly LocalizationService _loc;
     private readonly LabService _lab;
     private readonly AppointmentService _appointments;
+    private readonly CodeGenerator _codes;
+    private readonly PermissionService _permissions;
 
     public DoctorController(
         ApplicationDbContext db,
@@ -26,10 +28,14 @@ public class DoctorController : Controller
         HospitalEventEmitter emitter,
         LocalizationService loc,
         LabService lab,
-        AppointmentService appointments)
+        AppointmentService appointments,
+        CodeGenerator codes,
+        PermissionService permissions)
     {
         _lab = lab;
         _appointments = appointments;
+        _codes = codes;
+        _permissions = permissions;
         _db = db;
         _queueService = queueService;
         _emitter = emitter;
@@ -42,123 +48,66 @@ public class DoctorController : Controller
 
     public async Task<IActionResult> Index()
     {
+        if (!await _permissions.IsGrantedAsync(UserRole.Doctor, "CallAndConsultPatients"))
+            return RedirectToAction("AccessDenied", "Account");
+
         var docId = CurrentDoctorId;
-        var doctors = await _db.Doctors
-            .Include(d => d.Department)
-            .Where(d => d.IsActive)
-            .OrderBy(d => d.FullNameEn)
-            .ToListAsync();
+        var doctors = await _db.Doctors.Include(d => d.Department).Where(d => d.IsActive).OrderBy(d => d.FullNameEn).ToListAsync();
+        var selected = docId.HasValue ? doctors.FirstOrDefault(d => d.Id == docId.Value) : null;
 
-        var selected = docId.HasValue
-            ? doctors.FirstOrDefault(d => d.Id == docId.Value)
-            : null;
-
-        var vm = new DoctorDashboardViewModel
-        {
-            Doctors = doctors,
-            SelectedDoctor = selected
-        };
+        var vm = new DoctorDashboardViewModel { Doctors = doctors, SelectedDoctor = selected };
 
         if (selected != null)
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var today = HospitalClock.Today;
 
             vm.CurrentTicket = await _db.QueueTickets
                 .Include(q => q.Patient)
-                .Where(q => q.DoctorId == selected.Id &&
+                .Where(q => q.DoctorId == selected.Id && q.VisitDate == today &&
                             (q.Status == QueueStatus.Called || q.Status == QueueStatus.InConsultation))
-                .OrderByDescending(q => q.CalledAt)
-                .FirstOrDefaultAsync();
+                .OrderByDescending(q => q.CalledAt).FirstOrDefaultAsync();
 
             vm.WaitingQueue = await _db.QueueTickets
                 .Include(q => q.Patient)
-                .Where(q => q.DoctorId == selected.Id && q.Status == QueueStatus.Waiting)
-                .OrderByDescending(q => q.Priority)
-                .ThenBy(q => q.JoinedAt)
-                .ToListAsync();
+                .Where(q => q.DoctorId == selected.Id && q.VisitDate == today && q.Status == QueueStatus.Waiting)
+                .OrderByDescending(q => q.Priority).ThenBy(q => q.JoinedAt).ToListAsync();
 
             vm.AwaitingPaymentQueue = await _db.QueueTickets
                 .Include(q => q.Patient)
-                .Where(q => q.DoctorId == selected.Id && q.Status == QueueStatus.AwaitingPayment)
-                .OrderBy(q => q.JoinedAt)
-                .ToListAsync();
+                .Where(q => q.DoctorId == selected.Id && q.VisitDate == today && q.Status == QueueStatus.AwaitingPayment)
+                .OrderBy(q => q.JoinedAt).ToListAsync();
 
             vm.TodayAppointments = await _db.Appointments
                 .Include(a => a.Patient)
                 .Where(a => a.DoctorId == selected.Id && a.AppointmentDate == today && a.Status != AppointmentStatus.Cancelled)
-                .OrderBy(a => a.TimeSlot)
-                .ToListAsync();
+                .OrderBy(a => a.TimeSlot).ToListAsync();
 
             var currentId = vm.CurrentTicket?.Id;
             var currentPatientId = vm.CurrentTicket?.PatientId;
             vm.CurrentReason = currentId.HasValue
                 ? await _db.QueueTickets.Where(q => q.Id == currentId.Value).Select(q => q.Appointment!.Reason).FirstOrDefaultAsync()
                 : null;
-            vm.LabOrders = await _db.LabOrders
-                .Include(o => o.Patient)
-                .Where(o => o.DoctorId == selected.Id)
-                .OrderByDescending(o => o.CreatedAt)
-                .Take(25)
-                .ToListAsync();
+            vm.LabOrders = await _db.LabOrders.Include(o => o.Patient).Where(o => o.DoctorId == selected.Id).OrderByDescending(o => o.CreatedAt).Take(25).ToListAsync();
             vm.CurrentPatientLabOrders = currentPatientId.HasValue
                 ? await _db.LabOrders.Where(o => o.PatientId == currentPatientId.Value).OrderByDescending(o => o.CreatedAt).Take(10).ToListAsync()
                 : new List<LabOrder>();
 
-            // Patients seen or scheduled with this doctor (for creating referrals)
-            var relatedPatientIds = await _db.Appointments
-                .Where(a => a.DoctorId == selected.Id)
-                .Select(a => a.PatientId)
+            // Privacy fix: NEVER fall back to showing random patients belonging to other doctors!
+            var relatedPatientIds = await _db.Appointments.Where(a => a.DoctorId == selected.Id).Select(a => a.PatientId)
                 .Union(_db.QueueTickets.Where(q => q.DoctorId == selected.Id).Select(q => q.PatientId))
-                .Distinct()
-                .ToListAsync();
+                .Union(_db.Referrals.Where(r => r.ToDoctorId == selected.Id).Select(r => r.PatientId))
+                .Distinct().ToListAsync();
 
             vm.DoctorPatients = relatedPatientIds.Count > 0
                 ? await _db.Patients.Where(p => relatedPatientIds.Contains(p.Id)).OrderBy(p => p.FullName).ToListAsync()
-                : await _db.Patients.OrderBy(p => p.FullName).Take(20).ToListAsync();
+                : new List<Patient>();
 
-            vm.CreatedReferrals = await _db.Referrals
-                .Include(r => r.Patient)
-                .Include(r => r.ToDoctor)
-                .Where(r => r.FromDoctorId == selected.Id)
-                .OrderByDescending(r => r.CreatedAt)
-                .Take(25)
-                .ToListAsync();
-
-            vm.IncomingReferrals = await _db.Referrals
-                .Include(r => r.Patient)
-                .Include(r => r.FromDoctor)
-                .Where(r => r.ToDoctorId == selected.Id)
-                .OrderByDescending(r => r.CreatedAt)
-                .Take(25)
-                .ToListAsync();
-
-            // Doctor receives ONLY their own performance reports
-            vm.MyPerformanceReports = await _db.ReportDeliveries
-                .Where(rd => rd.RecipientRole == UserRole.Doctor && rd.RecipientDoctorId == selected.Id)
-                .OrderByDescending(rd => rd.DeliveredAt)
-                .Take(20)
-                .ToListAsync();
-
-            vm.Notifications = await _db.Notifications
-                .Where(n =>
-                    (n.IsBroadcast && (n.TargetRole == null || n.TargetRole == UserRole.Doctor)) ||
-                    (n.TargetUserId.HasValue && n.TargetUserId == CurrentUserId))
-                .OrderByDescending(n => n.SentAt)
-                .Take(20)
-                .ToListAsync();
-
-            vm.Medications = await _db.Medications
-                .Where(m => m.IsActive && m.StockQuantity > 0)
-                .OrderBy(m => m.NameEn)
-                .ToListAsync();
-
-            vm.CreatedPrescriptions = await _db.Prescriptions
-                .Include(p => p.Patient)
-                .Include(p => p.Medication)
-                .Where(p => p.DoctorId == selected.Id)
-                .OrderByDescending(p => p.CreatedAt)
-                .Take(25)
-                .ToListAsync();
+            vm.CreatedReferrals = await _db.Referrals.Include(r => r.Patient).Include(r => r.ToDoctor).Where(r => r.FromDoctorId == selected.Id).OrderByDescending(r => r.CreatedAt).Take(25).ToListAsync();
+            vm.IncomingReferrals = await _db.Referrals.Include(r => r.Patient).Include(r => r.FromDoctor).Where(r => r.ToDoctorId == selected.Id).OrderByDescending(r => r.CreatedAt).Take(25).ToListAsync();
+            vm.MyPerformanceReports = await _db.ReportDeliveries.Where(rd => rd.RecipientRole == UserRole.Doctor && rd.RecipientDoctorId == selected.Id).OrderByDescending(rd => rd.DeliveredAt).Take(20).ToListAsync();
+            vm.Notifications = await _db.Notifications.Where(n => (n.IsBroadcast && (n.TargetRole == null || n.TargetRole == UserRole.Doctor)) || (n.TargetUserId.HasValue && n.TargetUserId == CurrentUserId)).OrderByDescending(n => n.SentAt).Take(20).ToListAsync();
+            vm.Medications = await _db.Medications.Where(m => m.IsActive && m.StockQuantity > 0 && (!m.ExpiryDate.HasValue || m.ExpiryDate.Value >= today)).OrderBy(m => m.NameEn).ToListAsync();
+            vm.CreatedPrescriptions = await _db.Prescriptions.Include(p => p.Patient).Include(p => p.Medication).Where(p => p.DoctorId == selected.Id).OrderByDescending(p => p.CreatedAt).Take(25).ToListAsync();
         }
 
         return View(vm);
@@ -166,7 +115,7 @@ public class DoctorController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CallNext()
+    public async Task<IActionResult> CallNext(bool completeCurrent = false)
     {
         var docId = CurrentDoctorId;
         if (!docId.HasValue)
@@ -175,11 +124,16 @@ public class DoctorController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var (success, key, ticket) = await _queueService.CallNextPatientAsync(docId.Value);
-        TempData[success ? "Success" : "Error"] = success && ticket != null
-            ? $"{ticket.TicketNumber} -> {ticket.RoomNumber}"
-            : _loc[key];
+        var (success, key, ticket) = await _queueService.CallNextPatientAsync(docId.Value, completeCurrent);
+        if (!success && key == "ActivePatientExistsError")
+        {
+            TempData["Error"] = _loc.IsAmharic
+                ? "እባክዎ መጀመሪያ አሁን ያለውን ታካሚ 'Complete' ወይም 'No-Show' ያድርጉ።"
+                : "Please complete or mark the current patient as No-Show before calling the next patient.";
+            return RedirectToAction(nameof(Index));
+        }
 
+        TempData[success ? "Success" : "Error"] = success && ticket != null ? $"{ticket.TicketNumber} -> {ticket.RoomNumber}" : _loc[key];
         return RedirectToAction(nameof(Index));
     }
 
@@ -194,13 +148,11 @@ public class DoctorController : Controller
             TempData["Error"] = _loc["AccessDeniedTitle"];
             return RedirectToAction(nameof(Index));
         }
-
         if (ticket.RequiresPaymentBeforeTreatment)
         {
             TempData["Error"] = _loc["PaymentRequiredBeforeTreatment"];
             return RedirectToAction(nameof(Index));
         }
-
         await _queueService.UpdateTicketStatusAsync(ticketId, QueueStatus.InConsultation, Actor);
         return RedirectToAction(nameof(Index));
     }
@@ -210,21 +162,17 @@ public class DoctorController : Controller
     public async Task<IActionResult> Complete(int ticketId)
     {
         var docId = CurrentDoctorId;
-        var ticket = await _db.QueueTickets.Include(q => q.Patient).Include(q => q.Doctor).FirstOrDefaultAsync(q => q.Id == ticketId);
+        var ticket = await _db.QueueTickets.FirstOrDefaultAsync(q => q.Id == ticketId);
         if (ticket == null || !docId.HasValue || ticket.DoctorId != docId.Value)
         {
             TempData["Error"] = _loc["AccessDeniedTitle"];
             return RedirectToAction(nameof(Index));
         }
-
         if (ticket.RequiresPaymentBeforeTreatment)
         {
             TempData["Error"] = _loc["PaymentRequiredBeforeTreatment"];
             return RedirectToAction(nameof(Index));
         }
-
-        // Billing is no longer created here: Free-insurance patients are never billed, and
-        // "with payment" patients were already invoiced and confirmed by Finance before treatment.
         await _queueService.UpdateTicketStatusAsync(ticketId, QueueStatus.Completed, Actor);
         return RedirectToAction(nameof(Index));
     }
@@ -239,7 +187,6 @@ public class DoctorController : Controller
             TempData["Error"] = _loc["DoctorUnavailable"];
             return RedirectToAction(nameof(Index));
         }
-
         var (ok, key) = await _queueService.ReferToFinanceAsync(ticketId, docId.Value, Actor);
         TempData[ok ? "Success" : "Error"] = _loc[key];
         return RedirectToAction(nameof(Index));
@@ -247,7 +194,7 @@ public class DoctorController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreatePrescription(CreatePrescriptionInput input)
+    public async Task<IActionResult> CreatePrescription(CreatePrescriptionInput input, int? ticketId = null)
     {
         var docId = CurrentDoctorId;
         if (!docId.HasValue || !ModelState.IsValid)
@@ -256,6 +203,7 @@ public class DoctorController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var today = HospitalClock.Today;
         var doctor = await _db.Doctors.FindAsync(docId.Value);
         var patient = await _db.Patients.FindAsync(input.PatientId);
         var med = await _db.Medications.FindAsync(input.MedicationId);
@@ -265,27 +213,33 @@ public class DoctorController : Controller
             TempData["Error"] = _loc["InvalidInputError"];
             return RedirectToAction(nameof(Index));
         }
-
+        if (med.IsExpired(today))
+        {
+            TempData["Error"] = _loc.IsAmharic ? "ይህ መድኃኒት ጊዜው አልፎበታል።" : "This medication batch is expired.";
+            return RedirectToAction(nameof(Index));
+        }
         if (med.StockQuantity < input.Quantity)
         {
             TempData["Error"] = _loc["InsufficientStockError"];
             return RedirectToAction(nameof(Index));
         }
 
-        // Coverage comes from the patient's most recent visit ticket with this doctor.
-        var latestTicket = await _db.QueueTickets
-            .Where(q => q.PatientId == patient.Id && q.DoctorId == doctor.Id)
-            .OrderByDescending(q => q.JoinedAt)
-            .FirstOrDefaultAsync();
-        var coveredFree = latestTicket?.CoverageType == CoverageType.FreeInsurance;
+        // Bind coverage strictly to explicit ticket (or today's active ticket), never a stale old visit
+        QueueTicket? visitTicket = ticketId.HasValue
+            ? await _db.QueueTickets.FirstOrDefaultAsync(q => q.Id == ticketId.Value && q.DoctorId == doctor.Id && q.PatientId == patient.Id)
+            : await _db.QueueTickets.Where(q => q.PatientId == patient.Id && q.DoctorId == doctor.Id && q.VisitDate == today)
+                .OrderByDescending(q => q.JoinedAt).FirstOrDefaultAsync();
 
-        var rxCount = await _db.Prescriptions.CountAsync() + 1001;
+        var coveredFree = visitTicket?.CoverageType == CoverageType.FreeInsurance && visitTicket.IsInsuranceVerifiedByStaff;
+
         var rx = new Prescription
         {
-            PrescriptionCode = $"RX-{rxCount}-{Random.Shared.Next(10, 99)}",
+            PrescriptionCode = await _codes.NextPrescriptionCodeAsync(),
             PatientId = patient.Id,
             DoctorId = doctor.Id,
             MedicationId = med.Id,
+            QueueTicketId = visitTicket?.Id,
+            CoveredFree = coveredFree,
             Quantity = input.Quantity,
             Dosage = input.Dosage.Trim(),
             Instructions = input.Instructions?.Trim(),
@@ -319,14 +273,116 @@ public class DoctorController : Controller
             OccurredAt = DateTime.UtcNow
         });
 
-        if (coveredFree)
+        TempData["Success"] = $"{_loc[coveredFree ? "PrescriptionFreeSuccess" : "PrescriptionCreatedSuccess"]} ({rx.PrescriptionCode})";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelPrescription(int prescriptionId)
+    {
+        var docId = CurrentDoctorId;
+        var rx = await _db.Prescriptions.FirstOrDefaultAsync(p => p.Id == prescriptionId && docId.HasValue && p.DoctorId == docId.Value);
+        if (rx == null || rx.Status != PrescriptionStatus.Pending)
         {
-            // Free insurance: no invoice, but the patient still collects the medicine at the Pharmacy.
-            TempData["Success"] = $"{_loc["PrescriptionFreeSuccess"]} ({rx.PrescriptionCode})";
+            TempData["Error"] = _loc["InvalidInputError"];
             return RedirectToAction(nameof(Index));
         }
 
-        TempData["Success"] = $"{_loc["PrescriptionCreatedSuccess"]} ({rx.PrescriptionCode})";
+        rx.Status = PrescriptionStatus.Cancelled;
+        rx.ConcurrencyToken = Guid.NewGuid();
+        var invs = await _db.BillingInvoices.Where(b => b.PrescriptionId == rx.Id && b.Status == InvoiceStatus.Pending).ToListAsync();
+        foreach (var inv in invs)
+        {
+            inv.Status = InvoiceStatus.Cancelled;
+            inv.ProcessedBy = Actor;
+            inv.ReasonNote = "Cancelled by prescribing doctor";
+            inv.ConcurrencyToken = Guid.NewGuid();
+        }
+        await _db.SaveChangesAsync();
+        TempData["Success"] = _loc["CancelSuccess"];
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelLabOrder(int orderId)
+    {
+        var docId = CurrentDoctorId;
+        var order = await _db.LabOrders.FirstOrDefaultAsync(o => o.Id == orderId && docId.HasValue && o.DoctorId == docId.Value);
+        if (order == null || order.Status is not (LabOrderStatus.AwaitingPayment or LabOrderStatus.Pending))
+        {
+            TempData["Error"] = _loc["InvalidInputError"];
+            return RedirectToAction(nameof(Index));
+        }
+
+        await _lab.CancelAsync(order.OrderCode, Actor);
+        TempData["Success"] = _loc["CancelSuccess"];
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptIncomingReferral(int referralId)
+    {
+        var docId = CurrentDoctorId;
+        var referral = await _db.Referrals.Include(r => r.Patient).FirstOrDefaultAsync(r => r.Id == referralId && docId.HasValue && r.ToDoctorId == docId.Value);
+        if (referral == null || referral.Status is not (ReferralStatus.Pending or ReferralStatus.Approved))
+        {
+            TempData["Error"] = _loc["InvalidInputError"];
+            return RedirectToAction(nameof(Index));
+        }
+
+        var today = HospitalClock.Today;
+        var doc = await _db.Doctors.Include(d => d.Department).FirstOrDefaultAsync(d => d.Id == docId!.Value);
+        if (doc?.Department == null) return RedirectToAction(nameof(Index));
+
+        referral.Status = ReferralStatus.Approved;
+        referral.ReviewedAt = DateTime.UtcNow;
+        referral.ReviewedBy = Actor;
+
+        var ticket = new QueueTicket
+        {
+            TicketNumber = await _codes.NextDailyTicketNumberAsync(doc.DepartmentId, doc.Department.Code, today),
+            VisitDate = today,
+            PatientId = referral.PatientId,
+            DoctorId = doc.Id,
+            DepartmentId = doc.DepartmentId,
+            Priority = referral.Priority,
+            Status = QueueStatus.Waiting,
+            IsWalkIn = true,
+            CoverageType = CoverageType.WithPayment,
+            PaymentStatus = QueuePaymentStatus.NotRequested,
+            RoomNumber = doc.RoomNumber,
+            Symptoms = $"Referral {referral.ReferenceCode}: {referral.Reason}"[..Math.Min(500, ($"Referral {referral.ReferenceCode}: {referral.Reason}").Length)]
+        };
+        _db.QueueTickets.Add(ticket);
+        await _db.SaveChangesAsync();
+
+        TempData["Success"] = _loc.IsAmharic
+            ? $"ሪፈራሉ ተቀባይነት አግኝቶ ታካሚው ወደ ወረፋዎ ገብቷል ({ticket.TicketNumber})።"
+            : $"Referral accepted and patient queued ({ticket.TicketNumber}).";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectIncomingReferral(int referralId, string? notes)
+    {
+        var docId = CurrentDoctorId;
+        var referral = await _db.Referrals.FirstOrDefaultAsync(r => r.Id == referralId && docId.HasValue && r.ToDoctorId == docId.Value);
+        if (referral == null)
+        {
+            TempData["Error"] = _loc["InvalidInputError"];
+            return RedirectToAction(nameof(Index));
+        }
+
+        referral.Status = ReferralStatus.Rejected;
+        referral.ReviewedAt = DateTime.UtcNow;
+        referral.ReviewedBy = Actor;
+        referral.ReviewNotes = notes?.Trim();
+        await _db.SaveChangesAsync();
+        TempData["Success"] = _loc["CancelSuccess"];
         return RedirectToAction(nameof(Index));
     }
 
@@ -341,7 +397,6 @@ public class DoctorController : Controller
             TempData["Error"] = _loc["AccessDeniedTitle"];
             return RedirectToAction(nameof(Index));
         }
-
         await _queueService.UpdateTicketStatusAsync(ticketId, QueueStatus.NoShow, Actor);
         return RedirectToAction(nameof(Index));
     }
@@ -361,13 +416,7 @@ public class DoctorController : Controller
     public async Task<IActionResult> CreateReferral(CreateReferralInput input)
     {
         var docId = CurrentDoctorId;
-        if (!docId.HasValue)
-        {
-            TempData["Error"] = _loc["DoctorUnavailable"];
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (!ModelState.IsValid)
+        if (!docId.HasValue || !ModelState.IsValid)
         {
             TempData["Error"] = _loc["InvalidInputError"];
             return RedirectToAction(nameof(Index));
@@ -388,10 +437,9 @@ public class DoctorController : Controller
             toDoc = await _db.Doctors.FindAsync(input.ToDoctorId.Value);
         }
 
-        var refCount = await _db.Referrals.CountAsync() + 1001;
         var referral = new Referral
         {
-            ReferenceCode = $"REF-{refCount}-{Random.Shared.Next(10, 99)}",
+            ReferenceCode = await _codes.NextReferralCodeAsync(),
             PatientId = patient.Id,
             FromDoctorId = fromDoc.Id,
             ToDoctorId = toDoc?.Id,
@@ -436,18 +484,31 @@ public class DoctorController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveNotes(int ticketId, string? symptoms, string? diagnosis)
+    public async Task<IActionResult> SaveNotes(int ticketId, string? symptoms, string? diagnosis, string? icd10Code = null, string? addendumNotes = null)
     {
-        var ticket = await OwnActiveTicketAsync(ticketId);
+        var docId = CurrentDoctorId;
+        var ticket = await _db.QueueTickets.FirstOrDefaultAsync(q => q.Id == ticketId && docId.HasValue && q.DoctorId == docId.Value);
         if (ticket == null || ticket.RequiresPaymentBeforeTreatment ||
-            symptoms?.Length > 500 || diagnosis?.Length > 500)
+            symptoms?.Length > 500 || diagnosis?.Length > 500 || addendumNotes?.Length > 1000)
         {
             TempData["Error"] = _loc["InvalidInputError"];
             return RedirectToAction(nameof(Index));
         }
 
-        ticket.Symptoms = symptoms?.Trim();
-        ticket.Diagnosis = diagnosis?.Trim();
+        if (ticket.Status == QueueStatus.Completed)
+        {
+            // Allow clinical addendum even after completion (audit-safe!)
+            if (!string.IsNullOrWhiteSpace(addendumNotes))
+                ticket.AddendumNotes = $"{ticket.AddendumNotes}\n[{HospitalClock.FormatDateTime(DateTime.UtcNow, false)} {Actor}]: {addendumNotes.Trim()}".Trim();
+        }
+        else
+        {
+            ticket.Symptoms = symptoms?.Trim();
+            ticket.Diagnosis = diagnosis?.Trim();
+            ticket.Icd10Code = icd10Code?.Trim();
+        }
+
+        ticket.ConcurrencyToken = Guid.NewGuid();
         await _db.SaveChangesAsync();
         TempData["Success"] = _loc["NotesSavedSuccess"];
         return RedirectToAction(nameof(Index));
@@ -480,8 +541,7 @@ public class DoctorController : Controller
     public async Task<IActionResult> BookFollowUp(int ticketId, DateOnly date, string timeSlot, string? reason)
     {
         var ticket = await OwnActiveTicketAsync(ticketId);
-        if (ticket?.Patient == null || date <= DateOnly.FromDateTime(DateTime.Today) ||
-            !AppointmentService.DefaultTimeSlots.Contains(timeSlot) || reason?.Length > 250)
+        if (ticket?.Patient == null || date <= HospitalClock.Today || reason?.Length > 250)
         {
             TempData["Error"] = _loc["InvalidInputError"];
             return RedirectToAction(nameof(Index));
@@ -499,7 +559,7 @@ public class DoctorController : Controller
             TimeSlot = timeSlot,
             Reason = reason,
             CoverageType = ticket.CoverageType
-        }, patient.PreferredLanguage);
+        }, patient.PreferredLanguage, patient.Id);
 
         if (!ok || apt == null)
         {
@@ -543,10 +603,7 @@ public class DoctorController : Controller
     {
         var docId = CurrentDoctorId;
         var delivery = await _db.ReportDeliveries.FirstOrDefaultAsync(rd =>
-            rd.Id == deliveryId &&
-            rd.RecipientRole == UserRole.Doctor &&
-            docId.HasValue &&
-            rd.RecipientDoctorId == docId.Value);
+            rd.Id == deliveryId && rd.RecipientRole == UserRole.Doctor && docId.HasValue && rd.RecipientDoctorId == docId.Value);
 
         if (delivery == null || string.IsNullOrEmpty(delivery.ContentCsv))
         {
@@ -555,6 +612,6 @@ public class DoctorController : Controller
         }
 
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(delivery.ContentCsv)).ToArray();
-        return File(bytes, "text/csv; charset=utf-8", $"MyPerformance_{delivery.Id}_{DateTime.UtcNow:yyyyMMdd}.csv");
+        return File(bytes, "text/csv; charset=utf-8", $"MyPerformance_{delivery.Id}_{HospitalClock.Today:yyyyMMdd}.csv");
     }
 }

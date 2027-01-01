@@ -8,12 +8,27 @@ namespace HospitalQueueSystem.Services;
 
 public class AuthService
 {
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
     private readonly ApplicationDbContext _db;
+    private readonly CodeGenerator _codes;
     private readonly PasswordHasher<AppUser> _hasher = new();
 
-    public AuthService(ApplicationDbContext db)
+    public AuthService(ApplicationDbContext db, CodeGenerator codes)
     {
         _db = db;
+        _codes = codes;
+    }
+
+    public static bool IsStrongPassword(string? password)
+    {
+        if (string.IsNullOrEmpty(password) || password.Length < 8)
+            return false;
+        var hasUpper = password.Any(char.IsUpper);
+        var hasLower = password.Any(char.IsLower);
+        var hasDigit = password.Any(char.IsDigit);
+        return hasUpper && hasLower && hasDigit;
     }
 
     public async Task<(bool Success, string ErrorKey, AppUser? User)> AuthenticateAsync(string email, string password)
@@ -24,6 +39,9 @@ public class AuthService
         if (user == null)
             return (false, "InvalidCredentials", null);
 
+        if (user.LockoutEndUtc.HasValue && user.LockoutEndUtc.Value > DateTime.UtcNow)
+            return (false, "AccountLockedError", null);
+
         if (user.IsBlocked)
             return (false, "UserBlockedError", null);
 
@@ -32,13 +50,34 @@ public class AuthService
 
         var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, password);
         if (verify == PasswordVerificationResult.Failed)
+        {
+            user.FailedLoginAttempts++;
+            if (user.FailedLoginAttempts >= MaxFailedAttempts)
+            {
+                user.LockoutEndUtc = DateTime.UtcNow.Add(LockoutDuration);
+                user.FailedLoginAttempts = 0;
+                _db.EventLogs.Add(new EventLog
+                {
+                    EventType = "AccountLockedOut",
+                    EntityName = nameof(AppUser),
+                    EntityId = user.Id,
+                    DescriptionEn = $"Account {user.Email} locked for 15 minutes after repeated failed logins.",
+                    DescriptionAm = $"መለያ {user.Email} ከተደጋጋሚ የተሳሳተ ሙከራ በኋላ ለ15 ደቂቃ ታግዷል።",
+                    TriggeredBy = user.Email
+                });
+            }
+            await _db.SaveChangesAsync();
             return (false, "InvalidCredentials", null);
+        }
 
         var settings = await _db.SystemSettings.FirstOrDefaultAsync();
         if (settings?.MaintenanceMode == true && user.Role != UserRole.SuperAdmin)
             return (false, "MaintenanceActiveError", null);
 
+        user.FailedLoginAttempts = 0;
+        user.LockoutEndUtc = null;
         user.LastLoginAt = DateTime.UtcNow;
+
         _db.EventLogs.Add(new EventLog
         {
             EventType = "UserLoggedIn",
@@ -59,15 +98,25 @@ public class AuthService
         if (await _db.AppUsers.AnyAsync(u => u.Email.ToLower() == normalized))
             return (false, "EmailAlreadyExists", null);
 
-        var phone = input.PhoneNumber.Trim();
-        var patient = await _db.Patients.FirstOrDefaultAsync(p => p.PhoneNumber == phone);
+        if (!HospitalClock.IsValidEthiopianPhone(input.PhoneNumber))
+            return (false, "InvalidPhoneError", null);
+
+        if (!IsStrongPassword(input.Password))
+            return (false, "WeakPasswordError", null);
+
+        var phone = HospitalClock.NormalizePhone(input.PhoneNumber);
+        var fullName = input.FullName.Trim();
+
+        // Match ONLY when both Phone AND FullName match (prevents overwriting a family member's medical identity!)
+        var patient = await _db.Patients.FirstOrDefaultAsync(p =>
+            p.PhoneNumber == phone && p.FullName.ToLower() == fullName.ToLower());
+
         if (patient == null)
         {
-            var mrnCount = await _db.Patients.CountAsync() + 1001;
             patient = new Patient
             {
-                MedicalRecordNumber = $"MRN-{mrnCount}-{Random.Shared.Next(10, 99)}",
-                FullName = input.FullName.Trim(),
+                MedicalRecordNumber = await _codes.NextMrnAsync(),
+                FullName = fullName,
                 PhoneNumber = phone,
                 Email = normalized,
                 PreferredLanguage = input.PreferredLanguage == "am" ? "am" : "en"
@@ -75,10 +124,14 @@ public class AuthService
             _db.Patients.Add(patient);
             await _db.SaveChangesAsync();
         }
+        else if (string.IsNullOrWhiteSpace(patient.Email))
+        {
+            patient.Email = normalized;
+        }
 
         var user = new AppUser
         {
-            FullName = input.FullName.Trim(),
+            FullName = fullName,
             Email = normalized,
             PhoneNumber = phone,
             Role = UserRole.Patient,
@@ -100,6 +153,33 @@ public class AuthService
         await _db.SaveChangesAsync();
 
         return (true, string.Empty, user);
+    }
+
+    public async Task<(bool Success, string ErrorKey)> ChangePasswordAsync(int userId, string currentPassword, string newPassword)
+    {
+        var user = await _db.AppUsers.FindAsync(userId);
+        if (user == null)
+            return (false, "UserNotFoundError");
+
+        var verify = _hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword);
+        if (verify == PasswordVerificationResult.Failed)
+            return (false, "InvalidCredentials");
+
+        if (!IsStrongPassword(newPassword))
+            return (false, "WeakPasswordError");
+
+        user.PasswordHash = _hasher.HashPassword(user, newPassword);
+        _db.EventLogs.Add(new EventLog
+        {
+            EventType = "PasswordChanged",
+            EntityName = nameof(AppUser),
+            EntityId = user.Id,
+            DescriptionEn = $"{user.Email} changed their password.",
+            DescriptionAm = $"{user.Email} የይለፍ ቃላቸውን ቀይረዋል።",
+            TriggeredBy = user.Email
+        });
+        await _db.SaveChangesAsync();
+        return (true, string.Empty);
     }
 
     public ClaimsPrincipal CreatePrincipal(AppUser user)

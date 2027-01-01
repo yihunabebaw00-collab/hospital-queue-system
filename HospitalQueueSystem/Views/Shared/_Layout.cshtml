@@ -107,6 +107,9 @@
             @if (isAuthenticated)
             {
                 <span class="user-role-pill">@User.Identity?.Name (@userRole)</span>
+                <a asp-controller="Account" asp-action="ChangePassword" class="btn btn-outline btn-sm" style="margin-right:0.25rem;">
+                    🔑 @(isAm ? "የይለፍ ቃል" : "Password")
+                </a>
                 <form asp-controller="Account" asp-action="Logout" method="post" style="display:inline;">
                     <button type="submit" class="btn btn-danger btn-sm">@Loc["NavLogout"]</button>
                 </form>
@@ -155,10 +158,10 @@
     <footer class="site-footer">
         <div class="footer-inner">
             <div class="footer-col">
-                <h4>@(isAm ? "እንጂባራ አጠቃላይ ሆስፒታል (EGH)" : "Injibara General Hospital (EGH)")</h4>
+                <h4>@headerTitle</h4>
                 <p>@(isAm ? "በምስራቅ አፍሪካ የታካሚ እንክብካቤ፣ ምርምር እና የሕክምና አገልግሎት ልቀት።" : "Leading compassionate patient care, medical research, and clinical excellence across East Africa.")</p>
-                <p><strong>TEL:</strong> +25111-6670995 / 6670994 / 6670990</p>
-                <p><strong>Email:</strong> info@eas-eth.org | <strong>P.O.BOX:</strong> 3898</p>
+                <p><strong>TEL:</strong> +251-58-227-0000</p>
+                <p><strong>Email:</strong> info@hospital.gov.et</p>
                 <p class="footer-hotline">@Loc["FooterEmergency"]</p>
             </div>
 
@@ -242,11 +245,11 @@
                 return;
             }
             const path = window.location.pathname.toLowerCase();
-            if (path.includes("/account/login") || path.includes("/account/register") || path.includes("/home/contact")) {
+            if (path.includes("/account/") || path.includes("/home/") || path.includes("/display")) {
                 return;
             }
             clearTimeout(window._syncReloadTimer);
-            window._syncReloadTimer = setTimeout(() => location.reload(), 1200);
+            window._syncReloadTimer = setTimeout(() => location.reload(), 4000);
         }
 
         window.hospitalConnection.on("ReceiveQueueUpdate", function (data) {

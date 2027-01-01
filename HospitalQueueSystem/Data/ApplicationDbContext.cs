@@ -10,6 +10,7 @@ public class ApplicationDbContext : DbContext
     }
 
     public DbSet<LabOrder> LabOrders => Set<LabOrder>();
+    public DbSet<LabTest> LabTests => Set<LabTest>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Doctor> Doctors => Set<Doctor>();
     public DbSet<Patient> Patients => Set<Patient>();
@@ -27,6 +28,7 @@ public class ApplicationDbContext : DbContext
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<ReportDelivery> ReportDeliveries => Set<ReportDelivery>();
     public DbSet<Medication> Medications => Set<Medication>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Prescription> Prescriptions => Set<Prescription>();
     public DbSet<BillingInvoice> BillingInvoices => Set<BillingInvoice>();
     public DbSet<ContactMessage> ContactMessages => Set<ContactMessage>();
@@ -45,7 +47,7 @@ public class ApplicationDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<Patient>()
-            .HasIndex(p => p.PhoneNumber);
+            .HasIndex(p => new { p.PhoneNumber, p.FullName });
 
         modelBuilder.Entity<Appointment>()
             .HasIndex(a => a.ReferenceCode)
@@ -62,10 +64,21 @@ public class ApplicationDbContext : DbContext
             .IsUnique();
 
         modelBuilder.Entity<QueueTicket>()
+            .HasIndex(q => new { q.VisitDate, q.DoctorId, q.Status });
+
+        modelBuilder.Entity<QueueTicket>()
             .HasOne(q => q.Appointment)
             .WithOne(a => a.QueueTicket)
             .HasForeignKey<QueueTicket>(q => q.AppointmentId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<LabOrder>()
+            .HasIndex(l => l.OrderCode)
+            .IsUnique();
+
+        modelBuilder.Entity<LabTest>()
+            .HasIndex(t => t.Code)
+            .IsUnique();
 
         modelBuilder.Entity<AppUser>()
             .HasIndex(u => u.Email)
@@ -120,6 +133,12 @@ public class ApplicationDbContext : DbContext
             .HasIndex(m => m.Code)
             .IsUnique();
 
+        modelBuilder.Entity<StockMovement>()
+            .HasOne(sm => sm.Medication)
+            .WithMany()
+            .HasForeignKey(sm => sm.MedicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
         modelBuilder.Entity<Prescription>()
             .HasIndex(p => p.PrescriptionCode)
             .IsUnique();
@@ -129,6 +148,12 @@ public class ApplicationDbContext : DbContext
             .WithMany()
             .HasForeignKey(p => p.DoctorId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Prescription>()
+            .HasOne(p => p.QueueTicket)
+            .WithMany()
+            .HasForeignKey(p => p.QueueTicketId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         modelBuilder.Entity<BillingInvoice>()
             .HasIndex(b => b.InvoiceNumber)
