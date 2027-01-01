@@ -16,12 +16,14 @@
             <form asp-action="Login" method="post" class="circular-auth-form">
                 <input type="hidden" asp-for="ReturnUrl" />
 
-                <div class="pill-input-group">
+                <div class="pill-input-group pill-field-wrap">
                     <input asp-for="Email" id="login-email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required autocomplete="username" />
+                    <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('login-email', this, 'email')" title="@(isAm ? "ኢሜይል አሳይ/ደብቅ" : "Show/Hide email")" aria-label="Toggle email visibility">👁️</button>
                 </div>
 
-                <div class="pill-input-group">
+                <div class="pill-input-group pill-field-wrap">
                     <input asp-for="Password" id="login-password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"]" required autocomplete="current-password" />
+                    <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('login-password', this, 'password')" title="@(isAm ? "የይለፍ ቃል አሳይ/ደብቅ" : "Show/Hide password")" aria-label="Toggle password visibility">👁️</button>
                 </div>
 
                 <div class="auth-options-row">
@@ -42,3 +44,22 @@
         </div>
     </div>
 </section>
+
+@section Scripts {
+<script>
+    function toggleFieldVisibility(inputId, btn, defaultType) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const isHidden = input.type === "password";
+        if (isHidden) {
+            input.type = defaultType === "email" ? "email" : "text";
+            btn.textContent = "👁️";
+            btn.classList.remove("active");
+        } else {
+            input.type = "password";
+            btn.textContent = "🙈";
+            btn.classList.add("active");
+        }
+    }
+</script>
+}

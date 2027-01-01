@@ -612,6 +612,46 @@ tbody tr:hover { background: #f8fcfa; }
     border-color: #22d3ee;
     box-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
 }
+/* Password / Input visibility toggle inside auth circular cards */
+.pill-field-wrap {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+}
+.pill-field-wrap .pill-input {
+    padding-right: 2.6rem;
+}
+.pill-visibility-btn {
+    position: absolute;
+    right: 0.55rem;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 0.2rem 0.35rem;
+    border-radius: 50%;
+    font-size: 0.95rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.15s ease, background 0.15s ease;
+}
+.pill-visibility-btn:hover,
+.pill-visibility-btn:focus {
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.14);
+    outline: none;
+}
+.pill-visibility-btn.active {
+    color: #22d3ee;
+}
+.pill-input-row .pill-field-wrap .pill-input {
+    padding-right: 2.4rem;
+}
 .pill-select option { background: #0f172a; color: #fff; }
 
 .auth-options-row {

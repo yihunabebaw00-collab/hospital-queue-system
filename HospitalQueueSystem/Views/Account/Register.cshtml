@@ -16,12 +16,14 @@
             <form asp-action="Register" method="post" class="circular-auth-form">
                 <div asp-validation-summary="ModelOnly" class="alert alert-error" style="font-size:0.85rem;"></div>
 
-                <div class="pill-input-group">
-                    <input asp-for="FullName" type="text" class="pill-input" placeholder="@Loc["FullName"]" required />
+                <div class="pill-input-group pill-field-wrap">
+                    <input asp-for="FullName" id="reg-fullname" type="text" class="pill-input" placeholder="@Loc["FullName"]" required />
+                    <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('reg-fullname', this, 'text')" title="@(isAm ? "ስም አሳይ/ደብቅ" : "Show/Hide username")" aria-label="Toggle username visibility">👁️</button>
                 </div>
 
-                <div class="pill-input-group">
-                    <input asp-for="Email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required autocomplete="email" />
+                <div class="pill-input-group pill-field-wrap">
+                    <input asp-for="Email" id="reg-email" type="email" class="pill-input" placeholder="@Loc["EmailPlaceholder"]" required autocomplete="email" />
+                    <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('reg-email', this, 'email')" title="@(isAm ? "ኢሜይል አሳይ/ደብቅ" : "Show/Hide email")" aria-label="Toggle email visibility">👁️</button>
                 </div>
 
                 <div class="pill-input-group">
@@ -29,8 +31,14 @@
                 </div>
 
                 <div class="pill-input-row">
-                    <input asp-for="Password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"] (8+, Aa1)" minlength="8" required autocomplete="new-password" />
-                    <input asp-for="ConfirmPassword" type="password" class="pill-input" placeholder="@Loc["ConfirmPassword"]" minlength="8" required autocomplete="new-password" />
+                    <div class="pill-field-wrap">
+                        <input asp-for="Password" id="reg-password" type="password" class="pill-input" placeholder="@Loc["PasswordPlaceholder"] (8+, Aa1)" minlength="8" required autocomplete="new-password" />
+                        <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('reg-password', this, 'password')" title="@(isAm ? "የይለፍ ቃል አሳይ/ደብቅ" : "Show/Hide password")" aria-label="Toggle password visibility">👁️</button>
+                    </div>
+                    <div class="pill-field-wrap">
+                        <input asp-for="ConfirmPassword" id="reg-confirm" type="password" class="pill-input" placeholder="@Loc["ConfirmPassword"]" minlength="8" required autocomplete="new-password" />
+                        <button type="button" class="pill-visibility-btn" onclick="toggleFieldVisibility('reg-confirm', this, 'password')" title="@(isAm ? "የይለፍ ቃል አሳይ/ደብቅ" : "Show/Hide confirm password")" aria-label="Toggle confirm password visibility">👁️</button>
+                    </div>
                 </div>
 
                 <div class="pill-input-group">
@@ -50,3 +58,22 @@
         </div>
     </div>
 </section>
+
+@section Scripts {
+<script>
+    function toggleFieldVisibility(inputId, btn, defaultType) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const isHidden = input.type === "password";
+        if (isHidden) {
+            input.type = defaultType === "email" ? "email" : "text";
+            btn.textContent = "👁️";
+            btn.classList.remove("active");
+        } else {
+            input.type = "password";
+            btn.textContent = "🙈";
+            btn.classList.add("active");
+        }
+    }
+</script>
+}

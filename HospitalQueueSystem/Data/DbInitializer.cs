@@ -359,5 +359,167 @@ public static class DbInitializer
             });
             await db.SaveChangesAsync();
         }
+
+        // Idempotently ensure ALL hospital departments from the public catalog exist
+        // AND every department has at least one assigned active Doctor (works on existing live DBs too!)
+        await EnsureAllDepartmentsAndDoctorsAsync(db);
+    }
+
+    private static async Task EnsureAllDepartmentsAndDoctorsAsync(ApplicationDbContext db)
+    {
+        var fullCatalog = new (string Code, string NameEn, string NameAm, string DescEn, string DescAm,
+            string DocEn, string DocAm, string SpecEn, string SpecAm, string Room)[]
+        {
+            ("OPD", "Outpatient Care (OPD)", "የተመላላሽ ታካሚ እንክብካቤ (OPD)",
+                "Comprehensive first-contact care including general and specialist clinics.",
+                "አጠቃላይ እና ልዩ ክሊኒኮችን ጨምሮ አጠቃላይ የመጀመሪያ ግንኙነት እንክብካቤ።",
+                "Dr. Solomon Girma", "ዶ/ር ሰለሞን ግርማ", "General Physician (OPD)", "አጠቃላይ ሐኪም (OPD)", "Room 102"),
+            ("EMER", "Emergency Care", "ድንገተኛ አደጋ",
+                "24/7 rapid trauma stabilization and critical emergency care.",
+                "ለድንገተኛ ሕመም እና አደጋዎች 24/7 ፈጣን ምላሽ እና ማረጋጊያ።",
+                "Dr. Biniyam Tadesse", "ዶ/ር ቢንያም ታደሰ", "Emergency Medicine Specialist", "የድንገተኛ ሕክምና ስፔሻሊስት", "ER-01"),
+            ("MED", "Internal Medicine", "የውስጥ ደዌ ክፍል",
+                "Adult diagnosis and chronic care for cardiovascular, metabolic, and infectious diseases.",
+                "የአዋቂዎች ውስብስብ እና ሥር የሰደዱ በሽታዎች ምርመራና ሕክምና።",
+                "Dr. Abebe Bikila", "ዶ/ር አበበ ቢቂላ", "Internal Medicine Specialist", "የውስጥ ደዌ ስፔሻሊስት", "Room 101"),
+            ("CARD", "Cardiology", "የልብ ህክምና",
+                "Heart diagnostics, ECG, and blood pressure management.",
+                "የልብ ምርመራ እና የደም ግፊት ክትትል",
+                "Dr. Dawit Mekonnen", "ዶ/ር ዳዊት መኮንን", "Cardiologist", "የልብ ሐኪም", "Room 305"),
+            ("NEUR", "Neurology", "የነርቭ ሕክምና",
+                "Specialized neurological assessment and care.",
+                "ለስትሮክ፣ ለሚጥል በሽታ እና ለነርቭ መታወክ ልዩ እንክብካቤ።",
+                "Dr. Meron Bekele", "ዶ/ር ሜሮን በቀለ", "Neurologist", "የነርቭ ሐኪም", "Room 210"),
+            ("NSUR", "Neurosurgery", "የነርቭ ቀዶ ጥገና",
+                "Advanced surgical treatment for brain, spine, and head injuries.",
+                "ለጭንቅላት እና ለአከርካሪ አጥንት ችግሮች የላቀ ቀዶ ጥገና።",
+                "Dr. Yared Alemu", "ዶ/ር ያሬድ አለሙ", "Neurosurgeon", "የነርቭ ቀዶ ሐኪም", "Room 312"),
+            ("SURG", "Surgical Services", "የቀዶ ጥገና አገልግሎቶች",
+                "Comprehensive surgical care across general, orthopedic, and urology units.",
+                "አጠቃላይ፣ የአጥንት እና የዩሮሎጂ ቀዶ ጥገናዎች በዘመናዊ ቴክኖሎጂ።",
+                "Dr. Henok Kassahun", "ዶ/ር ሄኖክ ካሳሁን", "General Surgeon", "አጠቃላይ ቀዶ ሐኪም", "Room 301"),
+            ("OBGY", "Obstetrics & Gynecology", "የፅንስና የማህፀን ሕክምና (OB/GYN)",
+                "Complete women's health, maternity, and gynecological care.",
+                "የሴቶችን ጤና፣ እርግዝና እና የወሊድ እንክብካቤ።",
+                "Dr. Bethlehem Desta", "ዶ/ር ቤተልሔም ደስታ", "OB-GYN Specialist", "የፅንስና ማህፀን ስፔሻሊስት", "Room 204"),
+            ("PED", "Pediatrics & Neonatology", "የሕፃናት ሕክምና",
+                "Dedicated care for newborns, infants, and children.",
+                "ለጨቅላ ሕፃናት እና ልጆች የተሟላ የጤና እንክብካቤ።",
+                "Dr. Tigist Haile", "ዶ/ር ትግስት ኃይሌ", "Pediatrician", "የህጻናት ሐኪም", "Room 203"),
+            ("DIAG", "Diagnostics & Imaging", "ምርመራዎች እና ምስል",
+                "Accurate laboratory testing and medical imaging.",
+                "ፈጣን እና ትክክለኛ የላብራቶሪ እና የራዲዮሎጂ ምርመራዎች።",
+                "Dr. Fikadu Lemma", "ዶ/ር ፍቃዱ ለማ", "Radiologist", "የራዲዮሎጂ ሐኪም", "Imaging-01"),
+            ("PSYC", "Psychiatry & Mental Health", "ሳይካትሪ እና የአእምሮ ጤና",
+                "Compassionate psychiatric care, therapy, and counseling.",
+                "ሚስጥራዊ እና ሙያዊ የአእምሮ ጤና ምክር እና ሕክምና።",
+                "Dr. Rahel Mulugeta", "ዶ/ር ራሔል ሙሉጌታ", "Psychiatrist", "የአእምሮ ጤና ሐኪም", "Room 115"),
+            ("DERM", "Dermatology", "የቆዳ ህክምና",
+                "Clinical and preventive skin care.",
+                "ለቆዳ፣ ፀጉር እና ጥፍር በሽታዎች ልዩ ሕክምና።",
+                "Dr. Kidist Yohannes", "ዶ/ር ቅድስት ዮሐንስ", "Dermatologist", "የቆዳ ሐኪም", "Room 112"),
+            ("OPHT", "Ophthalmology", "የዓይን ህክምና",
+                "Comprehensive vision and eye care.",
+                "የእይታ ምርመራ፣ የዓይን ሞራ ግርዶሽ እና ግላኮማ ሕክምና።",
+                "Dr. Samuel Assefa", "ዶ/ር ሳሙኤል አሰፋ", "Ophthalmologist", "የዓይን ሐኪም", "Room 208"),
+            ("ENT", "ENT (Ear, Nose & Throat)", "ENT (ጆሮ፣ አፍንጫ እና ጉሮሮ)",
+                "Specialized ear, nose, and throat care.",
+                "የመስማት፣ የሳይነስ እና የጉሮሮ ሕክምና።",
+                "Dr. Nahom Tesfaye", "ዶ/ር ናሆም ተስፋዬ", "ENT Specialist", "የጆሮ አፍንጫና ጉሮሮ ሐኪም", "Room 209"),
+            ("DENT", "Dental & Oral Health", "የጥርስ ህክምና / የአፍ ጤና",
+                "Full preventive and restorative dental care.",
+                "የጥርስ ጽዳት፣ መሙላት፣ ማውጣት እና የአፍ ንፅህና።",
+                "Dr. Sara Tesfaye", "ዶ/ር ሳራ ተስፋዬ", "Dental Surgeon", "የጥርስ ቀዶ ሐኪም", "Room 108"),
+            ("PHYS", "Physiotherapy & Rehabilitation", "ፊዚዮቴራፒ እና ማገገሚያ",
+                "Physical rehabilitation and pain recovery.",
+                "ከቀዶ ጥገና እና ከስትሮክ በኋላ የአካል ማገገሚያ።",
+                "Dr. Elias Worku", "ዶ/ር ኤልያስ ወርቁ", "Physiotherapist", "የፊዚዮቴራፒ ባለሙያ", "Rehab-02"),
+            ("MCH", "Maternal & Child Health (MCH)", "የእናቶች እና የህፃናት ጤና (MCH)",
+                "Integrated maternal and infant health clinics.",
+                "የእናቶች እና የሕፃናት የተቀናጀ የጤና ክትትል።",
+                "Dr. Selamawit Abebe", "ዶ/ር ሰላማዊት አበበ", "MCH Physician", "የእናቶች እና ሕፃናት ሐኪም", "Room 205"),
+            ("HIVTB", "HIV/AIDS & Tuberculosis", "ኤችአይቪ/ኤድስ እና ሳንባ ነቀርሳ",
+                "Confidential HIV & TB testing, treatment, and prevention.",
+                "ሚስጥራዊ ምርመራ፣ ሕክምና እና የረጅም ጊዜ ክትትል።",
+                "Dr. Teshome Demissie", "ዶ/ር ተሾመ ደምሴ", "Infectious Disease Specialist", "የተላላፊ በሽታዎች ሐኪም", "Clinic-HIV"),
+            ("NUTR", "Nutrition Services", "የአመጋገብ አገልግሎቶች",
+                "Clinical dietetics and therapeutic nutrition.",
+                "ለሕፃናት፣ ለእናቶች እና ለታካሚዎች የስነ-ምግብ ምክር።",
+                "Dr. Genet Kebede", "ዶ/ር ገነት ከበደ", "Clinical Nutritionist", "የስነ-ምግብ ሐኪም", "Room 118"),
+            ("PH", "Environmental & Public Health", "የአካባቢ እና የህዝብ ጤና",
+                "Disease prevention, hygiene, and public health outreach.",
+                "የመከላከያ፣ የንፅህና እና የማህበረሰብ ጤና ትምህርት።",
+                "Dr. Girma Mengistu", "ዶ/ር ግርማ መንግስቱ", "Public Health Officer", "የህዝብ ጤና ባለሙያ", "Room 120")
+        };
+
+        var existingDepts = await db.Departments.ToListAsync();
+        var addedDepts = new List<Department>();
+        foreach (var item in fullCatalog)
+        {
+            if (!existingDepts.Any(d => string.Equals(d.Code, item.Code, StringComparison.OrdinalIgnoreCase)))
+            {
+                var dept = new Department
+                {
+                    Code = item.Code,
+                    NameEn = item.NameEn,
+                    NameAm = item.NameAm,
+                    DescriptionEn = item.DescEn,
+                    DescriptionAm = item.DescAm
+                };
+                db.Departments.Add(dept);
+                addedDepts.Add(dept);
+            }
+        }
+        if (addedDepts.Count > 0)
+        {
+            await db.SaveChangesAsync();
+            existingDepts.AddRange(addedDepts);
+        }
+
+        var existingDoctors = await db.Doctors.ToListAsync();
+        var addedDoctors = new List<Doctor>();
+        foreach (var item in fullCatalog)
+        {
+            var dept = existingDepts.FirstOrDefault(d => string.Equals(d.Code, item.Code, StringComparison.OrdinalIgnoreCase));
+            if (dept == null) continue;
+
+            if (!existingDoctors.Any(doc => doc.DepartmentId == dept.Id))
+            {
+                var doc = new Doctor
+                {
+                    FullNameEn = item.DocEn,
+                    FullNameAm = item.DocAm,
+                    SpecialtyEn = item.SpecEn,
+                    SpecialtyAm = item.SpecAm,
+                    RoomNumber = item.Room,
+                    DepartmentId = dept.Id,
+                    IsAvailable = true,
+                    IsActive = true
+                };
+                db.Doctors.Add(doc);
+                addedDoctors.Add(doc);
+            }
+        }
+        if (addedDoctors.Count > 0)
+        {
+            await db.SaveChangesAsync();
+            var workDays = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday };
+            foreach (var doc in addedDoctors)
+            {
+                foreach (var day in workDays)
+                {
+                    db.DoctorSchedules.Add(new DoctorSchedule
+                    {
+                        DoctorId = doc.Id,
+                        DayOfWeek = day,
+                        StartTime = "08:30",
+                        EndTime = "17:00",
+                        SlotDurationMinutes = 30,
+                        IsWorkingDay = true
+                    });
+                }
+            }
+            await db.SaveChangesAsync();
+        }
     }
 }

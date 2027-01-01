@@ -158,6 +158,24 @@ public class PatientController : Controller
         return Json(new { slots });
     }
 
+    [HttpGet]
+    public async Task<IActionResult> DoctorsByDepartment(int departmentId)
+    {
+        var isAm = _loc.IsAmharic;
+        var doctors = await _db.Doctors
+            .Where(d => d.DepartmentId == departmentId && d.IsActive && d.IsAvailable && !d.IsOnLeave)
+            .OrderBy(d => d.FullNameEn)
+            .Select(d => new
+            {
+                id = d.Id,
+                name = isAm ? d.FullNameAm : d.FullNameEn,
+                specialty = isAm ? d.SpecialtyAm : d.SpecialtyEn,
+                room = d.RoomNumber
+            })
+            .ToListAsync();
+        return Json(new { doctors });
+    }
+
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Book([Bind(Prefix = "BookingInput")] BookAppointmentInput input)

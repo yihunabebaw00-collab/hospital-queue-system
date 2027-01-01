@@ -613,9 +613,33 @@
         } catch {}
     }
 
-    function filterDoctorsByDepartment() {
-        if (!deptSelect || !docSelect) return;
+    async function loadDoctorsForDepartment() {
+        if (!deptSelect || !docSelect || !deptSelect.value) return;
         const deptId = deptSelect.value;
+        try {
+            const res = await fetch(`/Patient/DoctorsByDepartment?departmentId=${encodeURIComponent(deptId)}`);
+            if (res.ok) {
+                const data = await res.json();
+                const docs = data.doctors || [];
+                if (docs.length === 0) {
+                    docSelect.innerHTML = `<option value="">@(isAm ? "ለጊዜው የሚገኝ ሐኪም የለም" : "No doctors currently available")</option>`;
+                    if (slotSelect) slotSelect.innerHTML = `<option value="">@(isAm ? "ክፍት ሰዓት የለም" : "No available slots")</option>`;
+                    return;
+                }
+                docSelect.innerHTML = docs.map(d => {
+                    const label = `${d.name} (${d.room})`;
+                    const opt = document.createElement("option");
+                    opt.value = d.id;
+                    opt.textContent = label;
+                    opt.dataset.dept = deptId;
+                    return opt.outerHTML;
+                }).join("");
+                await loadAvailableSlots();
+                return;
+            }
+        } catch {}
+
+        // Fallback to server-rendered options if offline
         let firstVisible = null;
         Array.from(docSelect.options).forEach(opt => {
             const match = opt.dataset.dept === deptId;
@@ -628,8 +652,8 @@
     }
 
     if (deptSelect) {
-        deptSelect.addEventListener("change", filterDoctorsByDepartment);
-        filterDoctorsByDepartment();
+        deptSelect.addEventListener("change", loadDoctorsForDepartment);
+        loadDoctorsForDepartment();
     }
     if (docSelect) docSelect.addEventListener("change", loadAvailableSlots);
     if (dateInput) dateInput.addEventListener("change", loadAvailableSlots);
